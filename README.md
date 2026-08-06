@@ -6,6 +6,13 @@ e a **transmitir** (chavear com timing correto), com análise de precisão do pu
 Aplicação 100% client-side — sem backend, sem conta, o progresso fica no seu
 navegador.
 
+## Estado
+
+**Fase 0 (fundação) concluída.** O núcleo de Morse está escrito e testado
+(tabela, timing com Farnsworth, texto → timeline, padrão → texto), as oito rotas
+existem com navegação, e `/reference` já é utilizável. Áudio e chaveamento são as
+fases seguintes — veja o [ROADMAP](./docs/ROADMAP.md).
+
 ## Documentação
 
 Toda a documentação está em [`docs/`](./docs/README.md):
@@ -33,3 +40,13 @@ SvelteKit 2 · Svelte 5 (runes) · TypeScript · Vite · Tailwind 4 · Vitest ·
 
 O núcleo de Morse (`src/lib/morse/`) é TypeScript puro, sem DOM e sem framework —
 todo o timing é testável com timestamps injetados.
+
+```
+src/lib/morse/     núcleo puro: alphabet, timing, encode, decode
+src/lib/components/  UI reutilizável
+src/routes/          as 8 telas
+```
+
+Nenhuma constante de timing entra no código sem estar justificada em
+[MORSE-REFERENCE](./docs/MORSE-REFERENCE.md), e `1200 / wpm` só existe dentro de
+`morse/timing.ts`.

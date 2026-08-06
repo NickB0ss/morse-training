@@ -7,30 +7,41 @@ Estado: ✅ feito · 🚧 em andamento · ⬜ não começado
 
 ---
 
-## Fase 0 — Fundação 🚧
+## Fase 0 — Fundação ✅
 
 Base do projeto e núcleo determinístico. Nada toca áudio ou tecla ainda.
 
 - [x] Scaffold SvelteKit + TypeScript + Vite
 - [x] Tailwind 4, `adapter-static`, Vitest configurados
 - [x] `morse/alphabet.ts` — tabela completa, prosigns, `KOCH_ORDER`
-- [ ] `morse/timing.ts` — `durationsFor`, Farnsworth, conversões de WPM
-- [ ] `morse/encode.ts` — texto → `Timeline` com índice de caractere
-- [ ] `morse/decode.ts` — `patternToText` (determinístico)
-- [ ] Testes: round-trip `decode(encode(x)) === x` para todo o alfabeto
-- [ ] Testes: `PARIS ` = 50 unidades; Farnsworth com `s === c` volta a 3u/7u
-- [ ] Layout raiz + navegação entre as 8 rotas (páginas ainda vazias)
-- [ ] `/reference` funcional (tabela e busca, ainda sem áudio) — RF-6.1, 6.4, 6.5
-- [ ] Scripts `npm test`, `npm run check`, `npm run build`
-- [ ] CI no GitHub Actions: check + test + build
-- [ ] README do projeto
+- [x] `morse/timing.ts` — `durationsFor`, Farnsworth, conversões de WPM
+- [x] `morse/encode.ts` — texto → `Timeline` com índice de caractere
+- [x] `morse/decode.ts` — `patternToText` (determinístico)
+- [x] Testes: round-trip `decode(encode(x)) === x` para todo o alfabeto
+- [x] Testes: `PARIS ` = 50 unidades; Farnsworth com `s === c` volta a 3u/7u
+- [x] Layout raiz + navegação entre as 8 rotas (páginas ainda vazias)
+- [x] `/reference` funcional (tabela e busca, ainda sem áudio) — RF-6.1, 6.4, 6.5
+- [x] Scripts `npm test`, `npm run check`, `npm run build`
+- [x] CI no GitHub Actions: check + test + build
+- [x] README do projeto
 
 **Critérios de saída:** `npm test` verde com o round-trip completo do alfabeto;
-`npm run build` gera site estático; `/reference` navegável.
+`npm run build` gera site estático; `/reference` navegável. — **atingidos.**
+
+Notas de implementação que valem para as próximas fases:
+
+- `Timeline` inclui os eventos de silêncio (`on: false`), não só os de tom. Isso
+  é o que permite testar o timing lendo a timeline de volta, e é o formato que
+  `decodeTimeline` vai consumir na fase 2.
+- O gap que separa dois caracteres é atribuído ao caractere que ele **fecha**,
+  em `charIndexAt`. A UI que destaca a letra em execução depende disso.
+- `<AR>` e `+` compartilham padrão, então `patternToText(textToPattern('<AR>'))`
+  devolve `'+'`. É esperado e está coberto por teste — decodificação nunca
+  recupera prosign que tenha equivalente imprimível.
 
 ---
 
-## Fase 1 — Áudio e recepção ⬜
+## Fase 1 — Áudio e recepção 🚧 (próxima)
 
 Primeiro momento em que o projeto vira treino de verdade.
 

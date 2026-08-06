@@ -44,7 +44,7 @@ elementsOf(char: string): Element[] | undefined;
 
 ---
 
-### ⬜ `timing.ts` — Unidades, WPM e Farnsworth
+### ✅ `timing.ts` — Unidades, WPM e Farnsworth
 
 Converte velocidade em durações. Todas as outras partes do sistema perguntam
 aqui quanto dura alguma coisa; ninguém calcula `1200 / wpm` por conta própria.
@@ -67,6 +67,18 @@ interface Durations {
 durationsFor(speed: SpeedSettings): Durations;
 unitMsFor(charWpm: number): number;
 wpmFromUnitMs(unitMs: number): number;
+
+/** Limita a velocidade ao que o produto permite; é aqui que mora o piso de 15
+ *  WPM de caractere e a trava `effectiveWpm <= charWpm` usada por RF-7.1. */
+clampSpeed(speed: SpeedSettings): SpeedSettings;
+
+/** Duração de `PARIS ` nessa configuração. Serve de verificação direta: tem que
+ *  dar exatamente 60000/effectiveWpm. */
+parisWordMs(speed: SpeedSettings): number;
+
+const PARIS_UNITS = 50, PARIS_ELEMENT_UNITS = 31, PARIS_GAP_UNITS = 19;
+const MIN_CHAR_WPM = 15, MAX_CHAR_WPM = 60, MIN_EFFECTIVE_WPM = 3;
+const DEFAULT_SPEED: SpeedSettings;   // 20 / 12
 ```
 
 Fórmulas e sua justificativa em
@@ -74,15 +86,25 @@ Fórmulas e sua justificativa em
 `effectiveWpm === charWpm`, os gaps voltam exatamente a 3u e 7u — é um teste
 obrigatório.
 
+Velocidade não-positiva ou não-finita levanta `RangeError`: melhor estourar aqui
+do que produzir uma timeline de `Infinity` ms lá na frente.
+
 ---
 
-### ⬜ `encode.ts` — Texto → timeline
+### ✅ `encode.ts` — Texto → timeline
 
 ```ts
 interface TimelineEvent {
-  on: boolean;      // true = tom ligado
+  on: boolean;      // true = tom ligado, false = silêncio
   startMs: number;  // relativo ao início da timeline
   durMs: number;
+}
+
+interface EncodedChar {
+  char: string;     // 'A' | '7' | '<AR>'
+  pattern: string;
+  startMs: number;
+  endMs: number;    // fim do último elemento; o gap seguinte não entra
 }
 
 interface Timeline {
@@ -91,27 +113,46 @@ interface Timeline {
   /** Índice: qual caractere do texto originou cada evento. Usado para destacar
    *  a letra em execução na UI e para alinhar erros. */
   charIndexAt: readonly number[];
+  chars: readonly EncodedChar[];   // os caracteres efetivamente enviados
+  text: string;                    // texto normalizado
+  unknown: readonly string[];      // o que a tabela não conhece
 }
 
 textToPattern(text: string): string;          // 'HI' -> '.... ..'
+normalizeText(text: string): string;          // '  hi   om ' -> 'HI OM'
 encodeText(text: string, speed: SpeedSettings): Timeline;
 encodeChar(char: string, speed: SpeedSettings): Timeline;
 ```
 
 Normaliza para maiúsculas, colapsa espaços repetidos, ignora caracteres
-desconhecidos (e os reporta, em vez de falhar em silêncio).
+desconhecidos (e os reporta em `unknown`, em vez de falhar em silêncio).
+Prosigns escritos como `<AR>` são lidos como um caractere só.
+
+Decisões que o resto do sistema assume:
+
+- **O silêncio está na timeline.** Eventos com `on: false` são emitidos junto com
+  os de tom. O player ignora; o teste e o futuro `decodeTimeline` usam.
+- **Um gap só entre caracteres.** Os 3u inter-caractere já incluem o 1u que
+  seguiria o último elemento — nunca 1u + 3u (MORSE-REFERENCE §1).
+- **Gap pertence ao caractere que ele fecha**, em `charIndexAt`; o gap
+  intra-caractere pertence ao próprio caractere.
+- **Sem gap pendurado no fim**: `totalMs` termina junto com o último tom.
+- `textToPattern` separa caracteres por espaço e palavras por ` / `.
 
 ---
 
-### ⬜ `decode.ts` — Padrão e timeline → texto
+### 🚧 `decode.ts` — Padrão e timeline → texto
 
-Duas entradas distintas, que não devem se confundir:
+Duas entradas distintas, que não devem se confundir. `patternToText` está pronto;
+`decodeTimeline` chega com o keyer, na fase 2.
 
 ```ts
-// Determinístico: '.... ..' -> 'HI'
+// ✅ Determinístico: '.... ..' -> 'HI'
 patternToText(pattern: string): string;
+normalizePattern(pattern: string): string;   // aceita '·' e '—' como . e -
+const UNKNOWN_CHAR = '?';                    // grupo que não existe na tabela
 
-// Tolerante: durações reais medidas -> texto reconhecido
+// ⬜ Tolerante: durações reais medidas -> texto reconhecido
 interface DecodeOptions {
   speed?: SpeedSettings;   // se ausente, estima adaptativamente
   adaptive?: boolean;
@@ -133,6 +174,10 @@ separação de caractere em 2u de silêncio, de palavra em 5u. Esses limiares fi
 no meio do caminho entre os valores ideais, que é o ponto de menor erro para um
 punho irregular — detalhado em
 [MORSE-REFERENCE](./MORSE-REFERENCE.md#4-limiares-de-decodificação).
+
+`patternToText` separa palavras por `/` ou por dois espaços ou mais, e devolve
+`UNKNOWN_CHAR` para grupo desconhecido. Prosign com padrão compartilhado não é
+recuperável: `.-.-.` sempre volta como `+`, nunca como `<AR>`.
 
 ---
 
@@ -400,6 +445,8 @@ núcleo. Se aparecer `1200 / wpm` dentro de uma store, está no lugar errado.
 
 | Componente | Papel | Estado |
 |---|---|---|
+| `MorsePattern.svelte` | Desenha um padrão em escala (dah = 3 × dit) | ✅ |
+| `UnderConstruction.svelte` | Tela cuja fase ainda não chegou: diz o que virá e quando | ✅ |
 | `MorseTable.svelte` | Tabela de referência, clique toca o som | ⬜ |
 | `KeyInput.svelte` | Superfície de chaveamento (teclado + toque), com indicador de tom | ⬜ |
 | `TimingChart.svelte` | Barras de timing real vs ideal, canvas, redesenho em rAF | ⬜ |
@@ -415,14 +462,18 @@ núcleo. Se aparecer `1200 / wpm` dentro de uma store, está no lugar errado.
 
 ## Camada 4 — Rotas (`src/routes/`)
 
+Layout raiz com a navegação entre as oito rotas: ✅. A lista de telas, com rótulo
+e resumo, vive em `src/lib/navigation.ts` — é a fonte única do menu e dos cards
+da home.
+
 | Rota | RF cobertos | Estado |
 |---|---|---|
-| `/` | RF-1.x | ⬜ |
+| `/` | RF-1.x | 🚧 apresentação do projeto; dashboard real na fase 4 |
 | `/learn` | RF-2.x | ⬜ |
 | `/copy` | RF-3.x | ⬜ |
 | `/send` | RF-4.x | ⬜ |
 | `/timing` | RF-5.x | ⬜ |
-| `/reference` | RF-6.x | ⬜ |
+| `/reference` | RF-6.1, 6.4, 6.5 ✅ · 6.2 (áudio) e 6.3 (códigos Q) pendentes | 🚧 |
 | `/settings` | RF-7.x | ⬜ |
 | `/stats` | RF-8.x | ⬜ |
 
