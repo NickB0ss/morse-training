@@ -8,10 +8,13 @@ navegador.
 
 ## Estado
 
-**Fase 0 (fundação) concluída.** O núcleo de Morse está escrito e testado
-(tabela, timing com Farnsworth, texto → timeline, padrão → texto), as oito rotas
-existem com navegação, e `/reference` já é utilizável. Áudio e chaveamento são as
-fases seguintes — veja o [ROADMAP](./docs/ROADMAP.md).
+**Fases 0 a 2 concluídas.** O núcleo de Morse está escrito e testado (tabela,
+timing com Farnsworth, texto ↔ timeline, decodificação determinística e
+tolerante, keyer de straight key), as oito rotas existem com navegação, e
+`/reference`, `/copy` e `/send` já são utilizáveis: dá para ouvir e escrever
+código Morse, e para chavear de verdade com a barra de espaço ou por toque,
+com sidetone e decodificação ao vivo. Koch, análise de punho e keyer iâmbico
+são as fases seguintes — veja o [ROADMAP](./docs/ROADMAP.md).
 
 ## Documentação
 
@@ -42,7 +45,7 @@ O núcleo de Morse (`src/lib/morse/`) é TypeScript puro, sem DOM e sem framewor
 todo o timing é testável com timestamps injetados.
 
 ```
-src/lib/morse/     núcleo puro: alphabet, timing, encode, decode
+src/lib/morse/     núcleo puro: alphabet, timing, encode, decode, keyer
 src/lib/components/  UI reutilizável
 src/routes/          as 8 telas
 ```

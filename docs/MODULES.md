@@ -141,10 +141,11 @@ Decisões que o resto do sistema assume:
 
 ---
 
-### 🚧 `decode.ts` — Padrão e timeline → texto
+### ✅ `decode.ts` — Padrão e timeline → texto
 
-Duas entradas distintas, que não devem se confundir. `patternToText` está pronto;
-`decodeTimeline` chega com o keyer, na fase 2.
+Duas entradas distintas, que não devem se confundir. `patternToText` é
+determinístico; `decodeTimeline` é a metade tolerante, que lê durações
+medidas em vez de dots/dashes já separados.
 
 ```ts
 // ✅ Determinístico: '.... ..' -> 'HI'
@@ -152,10 +153,10 @@ patternToText(pattern: string): string;
 normalizePattern(pattern: string): string;   // aceita '·' e '—' como . e -
 const UNKNOWN_CHAR = '?';                    // grupo que não existe na tabela
 
-// ⬜ Tolerante: durações reais medidas -> texto reconhecido
+// ✅ Tolerante: durações reais medidas -> texto reconhecido (limiar fixo)
 interface DecodeOptions {
-  speed?: SpeedSettings;   // se ausente, estima adaptativamente
-  adaptive?: boolean;
+  speed?: SpeedSettings;   // ausente = DEFAULT_SPEED
+  adaptive?: boolean;      // ⬜ lança erro — chega na fase 5
 }
 
 interface DecodedChar {
@@ -167,13 +168,27 @@ interface DecodedChar {
 }
 
 decodeTimeline(events: readonly TimelineEvent[], opts?: DecodeOptions): DecodedChar[];
+
+// ✅ Os três limiares acima, calculados a partir de uma velocidade — usado por
+// decodeTimeline e reaproveitado por keyer.ts para classificar um elemento
+// assim que a tecla sobe. Não estava no esboço original deste contrato.
+interface DecodeThresholds { ditDahMs: number; elementCharMs: number; charWordMs: number; }
+decodeThresholds(speed: SpeedSettings): DecodeThresholds;
 ```
 
-Classificação de elemento por limiar em **2 unidades** (dit abaixo, dah acima);
-separação de caractere em 2u de silêncio, de palavra em 5u. Esses limiares ficam
-no meio do caminho entre os valores ideais, que é o ponto de menor erro para um
-punho irregular — detalhado em
-[MORSE-REFERENCE](./MORSE-REFERENCE.md#4-limiares-de-decodificação).
+Cada limiar é o **ponto médio entre as duas durações ideais que ele separa**,
+calculado com `durationsFor(speed)` em vez de multiplicar a unidade crua por
+2 ou 5: sem Farnsworth isso dá exatamente a tabela 2u/2u/5u de
+[MORSE-REFERENCE](./MORSE-REFERENCE.md#4-limiares-de-decodificação), mas com
+Farnsworth pesado o gap inter-caractere real pode passar de `2 × unitMs` —
+um limiar fixo em unidade crua classificaria gaps normais como fim de
+palavra. Um elemento a menos de 30% de distância do limiar de dit/dah marca
+o caractere inteiro com `confident: false`.
+
+Um gap de silêncio pode chegar em mais de um evento (um keyer ao vivo relata
+a pausa em pedaços conforme o tempo passa) — `decodeTimeline` acumula a
+duração entre elementos e só decide a fronteira quando o total cruza o
+limiar, nunca duas vezes para a mesma pausa.
 
 `patternToText` separa palavras por `/` ou por dois espaços ou mais, e devolve
 `UNKNOWN_CHAR` para grupo desconhecido. Prosign com padrão compartilhado não é
@@ -181,11 +196,16 @@ recuperável: `.-.-.` sempre volta como `+`, nunca como `<AR>`.
 
 ---
 
-### ⬜ `keyer.ts` — Máquina de estado do chaveamento
+### 🚧 `keyer.ts` — Máquina de estado do chaveamento
 
 O módulo mais sensível do projeto. Recebe eventos de tecla com timestamp e
 produz elementos. **Não** conhece teclado, áudio ou DOM — recebe `down/up` e um
 tempo, e devolve o que deve soar.
+
+Fase 2 implementa só o straight key. `paddleDown`/`paddleUp` existem para o
+contrato abaixo tipar, mas lançam — squeeze keying e memória de pá são sutis o
+bastante para merecer uma passagem própria com testes próprios (fase 5), não
+uma versão pela metade encaixada aqui.
 
 ```ts
 type KeyerMode = 'straight' | 'iambic-a' | 'iambic-b';
@@ -207,17 +227,20 @@ interface KeyerSnapshot {
 
 class Keyer {
   constructor(opts: { mode: KeyerMode; speed: SpeedSettings });
+  setSpeed(speed: SpeedSettings): void;   // não estava no esboço original
 
-  // straight key
+  // ✅ straight key
   down(timeMs: number): void;
   up(timeMs: number): void;
 
-  // iambic
+  // ⬜ iambic — lança 'not implemented yet' até a fase 5
   paddleDown(paddle: Paddle, timeMs: number): void;
   paddleUp(paddle: Paddle, timeMs: number): void;
 
-  /** Avança o tempo interno. Chamado no rAF; obrigatório no modo iâmbico, onde
-   *  os elementos são gerados pelo relógio e não pela tecla. */
+  /** Avança o tempo interno. No straight key, só limpa `currentPattern` quando
+   *  o silêncio à direita cruza o limiar de gap de caractere — o elemento em
+   *  si já foi reportado via onElement. Obrigatório no modo iâmbico (fase 5),
+   *  onde os elementos são gerados pelo relógio e não pela tecla. */
   tick(timeMs: number): void;
 
   snapshot(): KeyerSnapshot;
@@ -226,7 +249,17 @@ class Keyer {
   onToneChange?: (on: boolean, timeMs: number) => void;
   onElement?: (el: KeyedElement) => void;
 }
+
+/** ✅ KeyedElement[] -> TimelineEvent[], para alimentar decode.decodeTimeline
+ *  com o que o próprio Keyer coletou. Função livre, não faz parte da classe —
+ *  também não estava no esboço original. */
+elementsToTimelineEvents(elements: readonly KeyedElement[], trailingSilenceMs?: number): TimelineEvent[];
 ```
+
+A classificação dit/dah usa `decode.decodeThresholds(speed).ditDahMs` no
+momento em que a tecla sobe — `keyer.ts` não duplica a conta do limiar, só a
+reaproveita de `decode.ts` (mesma camada 0, sem ciclo: `keyer` importa de
+`decode`, nunca o contrário).
 
 O modo iâmbico exige memória de pá (*paddle memory*): no modo B, um toque na pá
 oposta durante um elemento é lembrado e emitido depois. Modo A não emite esse
@@ -380,12 +413,19 @@ Tom ao vivo para o chaveamento. Oscilador contínuo, gate no ganho (D-3).
 class Sidetone {
   constructor(opts?: { frequencyHz?: number; volume?: number });
   start(): void;                 // liga o oscilador (ganho em 0)
-  gate(on: boolean, atTime?: number): void;
+  gate(on: boolean, atTime?: number): void;   // no-op antes de start()
   setFrequency(hz: number): void;
   setVolume(v: number): void;
   stop(): void;
 }
 ```
+
+Assim como `TimelinePlayer`, `ctx` é um getter buscado só em `start()`, não um
+campo preenchido no construtor — `KeyInput.svelte` instancia `Sidetone` no
+corpo do componente, que roda também durante o SSR do build estático. Isso
+mudou na fase 2: antes o construtor pegava o `AudioContext` na hora, o que
+quebraria a renderização no servidor assim que um componente real passasse a
+instanciar a classe.
 
 ### ✅ `audio/player.ts`
 
@@ -406,10 +446,11 @@ instancia `TimelinePlayer` roda também durante o SSR do build estático, onde
 `AudioContext` não existe. Buscar o contexto só na hora de tocar evita que a
 mera construção do player quebre a renderização no servidor.
 
-### ⬜ `input/keyboard.ts`
+### ✅ `input/keyboard.ts`
 
 ```ts
 interface KeyBinding { straight: string; ditPaddle: string; dahPaddle: string; }  // KeyboardEvent.code
+const DEFAULT_KEY_BINDING: KeyBinding;   // Space / Comma / Period
 
 interface KeySource {
   attach(target: Window | HTMLElement): void;
@@ -423,11 +464,22 @@ createKeyboardSource(bindings: KeyBinding): KeySource;
 
 Obrigações: descartar `event.repeat` (RNF-1.5), `preventDefault` no espaço,
 usar `event.timeStamp` (D-1), e liberar a tecla ao perder o foco da janela —
-senão um `alt-tab` no meio de um dah deixa o tom preso.
+senão um `alt-tab` no meio de um dah deixa o tom preso. `attach` é sempre
+chamado com `window`: o straight key precisa funcionar mesmo sem foco na
+superfície de chaveamento, como uma tecla física de verdade.
 
-### ⬜ `input/pointer.ts`
+### ✅ `input/pointer.ts`
 
-Mesma interface `KeySource`, via `pointerdown`/`pointerup`, para mobile (RF-4.6).
+Mesma interface `KeySource`, via `pointerdown`/`pointerup`/`pointercancel`,
+para mobile (RF-4.6). Só oferece a tecla `'straight'` — duas pás independentes
+por toque é problema de design de alvo de toque, deixado para quando o keyer
+iâmbico chegar (fase 5). `pointercancel` (o navegador assumindo o gesto, a
+caneta levantando) também libera a tecla, pelo mesmo motivo do `blur` no
+teclado.
+
+```ts
+createPointerSource(): KeySource;
+```
 
 ### ✅ `storage/settings.ts`
 
@@ -472,7 +524,7 @@ núcleo. Se aparecer `1200 / wpm` dentro de uma store, está no lugar errado.
 | `MorsePattern.svelte` | Desenha um padrão em escala (dah = 3 × dit) | ✅ |
 | `UnderConstruction.svelte` | Tela cuja fase ainda não chegou: diz o que virá e quando | ✅ |
 | `MorseTable.svelte` | Tabela de referência, clique toca o som | ⬜ |
-| `KeyInput.svelte` | Superfície de chaveamento (teclado + toque), com indicador de tom | ⬜ |
+| `KeyInput.svelte` | Superfície de chaveamento (teclado + toque), com indicador de tom | ✅ |
 | `TimingChart.svelte` | Barras de timing real vs ideal, canvas, redesenho em rAF | ⬜ |
 | `ElementHistogram.svelte` | Histograma de durações de elemento | ⬜ |
 | `CopyInput.svelte` | Campo de digitação do treino de recepção | ⬜ |
@@ -495,7 +547,7 @@ da home.
 | `/` | RF-1.x | 🚧 apresentação do projeto; dashboard real na fase 4 |
 | `/learn` | RF-2.x | ⬜ |
 | `/copy` | RF-3.1 (parcial: aleatório letras/números, sem palavras/callsigns/QSO) · 3.2 (só por blocos) · 3.3, 3.4 ✅ · 3.5 pendente | 🚧 |
-| `/send` | RF-4.x | ⬜ |
+| `/send` | RF-4.1, 4.3, 4.4, 4.5, 4.6, 4.7 ✅ · 4.2 (só straight key, iâmbico pendente) | 🚧 |
 | `/timing` | RF-5.x | ⬜ |
 | `/reference` | RF-6.1, 6.2, 6.4, 6.5 ✅ · 6.3 (códigos Q) pendente | 🚧 |
 | `/settings` | RF-7.1, 7.2 ✅ · 7.3–7.6 pendentes | 🚧 |
