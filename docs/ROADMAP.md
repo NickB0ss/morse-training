@@ -116,19 +116,54 @@ Notas de implementação que valem para a próxima fase:
 
 ---
 
-## Fase 3 — Analisador de timing ⬜
+## Fase 3 — Analisador de timing ✅
 
-- [ ] `morse/analysis.ts` — `analyzeFist`, `ElementStats`, score de consistência
-- [ ] Diagnósticos em texto conforme a tabela de regras — RF-5.5
-- [ ] `TimingChart.svelte` — canvas, real vs ideal, redesenho em rAF — RF-5.1
-- [ ] `ElementHistogram.svelte` — RF-5.3
-- [ ] `/timing` completa com todas as métricas — RF-5.2, 5.4
-- [ ] Estimativa de WPM a partir do próprio chaveamento
-- [ ] Respeitar `prefers-reduced-motion` — RNF-4.5
-- [ ] Testes: punho com defeito conhecido produz o diagnóstico esperado
+- [x] `morse/analysis.ts` — `analyzeFist`, `ElementStats`, score de consistência
+- [x] Diagnósticos em texto conforme a tabela de regras — RF-5.5
+- [x] `TimingChart.svelte` — canvas, real vs ideal, redesenho em rAF — RF-5.1
+- [x] `ElementHistogram.svelte` — RF-5.3
+- [x] `/timing` completa com todas as métricas — RF-5.2, 5.4
+- [x] Estimativa de WPM a partir do próprio chaveamento
+- [x] Respeitar `prefers-reduced-motion` — RNF-4.5
+- [x] Testes: punho com defeito conhecido produz o diagnóstico esperado
 
 **Critérios de saída:** chavear deliberadamente com dahs curtos faz a página
-apontar exatamente esse defeito, com a razão numérica correta.
+apontar exatamente esse defeito, com a razão numérica correta. —
+**atingidos** (verificado manualmente no navegador com Playwright: 6 elementos
+chaveados com dahs alongados produzem exatamente "seus dahs estão longos:
+X:1 em vez de 3:1"; testes unitários cobrem os demais diagnósticos e o score).
+
+Notas de implementação que valem para a próxima fase:
+
+- `analyzeFist` bucket-classifica cada `gapBeforeMs` em intra-caractere,
+  inter-caractere ou inter-palavra reaproveitando `decode.decodeThresholds`
+  (mesmo raciocínio de `keyer.ts`: não duplicar a conta do limiar). Efeito
+  colateral aceito: um gap de palavra que rodou bem curto cai do lado do
+  gap de caractere em vez de ser contado como palavra — ambíguo por
+  natureza a partir só da duração, então o diagnóstico "palavras coladas"
+  (RF-5.5) é alcançável mas raro por construção, não por bug.
+- Sem `speed` explícito, o ideal vem da própria unidade implícita do punho
+  (dit médio, sem Farnsworth assumido) — ver `resolveIdealSpeed`. Uma
+  duração zero (bounce de teclado, ou um clique sintético em teste) é
+  descartada nessa estimativa antes de dividir; sem essa guarda,
+  `wpmFromUnitMs(0)` derrubava a página inteira via um `$derived` que
+  recalcula a cada elemento novo.
+- O score renormaliza os pesos quando alguma categoria ainda não tem
+  amostra (ex.: sessão muito curta, sem gap de palavra ainda) em vez de
+  contar a ausência como penalidade zero — um punho com poucos dados não
+  deveria pontuar 100 só por a maioria das categorias estar vazia.
+- `TimingChart`/`ElementHistogram` recebem o array `elements` (`$state`
+  mutado via `.push` por elemento chaveado) como prop. Um `$effect` que só
+  referencia o identificador `elements` sem tocar `.length`/iterar não
+  resubscreve a mutações in-place em Svelte 5 — só a reatribuições. Os dois
+  componentes leem `elements.length` (ou iteram) explicitamente por causa
+  disso.
+- `KeyInput.svelte` rodava `onDestroy` durante o SSR (Svelte sempre roda
+  `onDestroy` no render do servidor, mesmo quando `onMount` nunca chega a
+  rodar) chamando `cancelAnimationFrame`/`window` sem guarda — invisível
+  enquanto todo consumidor só montava o componente atrás de uma interação
+  do cliente (`/send`). `/timing` monta incondicionalmente, e expôs o bug;
+  corrigido com uma flag `mounted` setada em `onMount`.
 
 ---
 

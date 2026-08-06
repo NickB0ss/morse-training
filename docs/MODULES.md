@@ -268,7 +268,7 @@ teste próprio.
 
 ---
 
-### ⬜ `analysis.ts` — Análise de punho
+### ✅ `analysis.ts` — Análise de punho
 
 ```ts
 interface ElementStats {
@@ -302,6 +302,14 @@ analyzeFist(elements: readonly KeyedElement[], speed?: SpeedSettings): FistAnaly
 
 Se `speed` não vier, a velocidade é estimada do próprio chaveamento — assim o
 usuário é avaliado pela sua **consistência**, não por bater uma velocidade alvo.
+Elemento de duração zero (bounce, ou timestamp duplicado) é descartado dessa
+estimativa antes de virar denominador, não conta como "dit instantâneo".
+
+Cada `gapBeforeMs` é classificado em intra-caractere, inter-caractere ou
+inter-palavra reaproveitando `decode.decodeThresholds` — mesma razão de
+`keyer.ts` não duplicar a conta do limiar. `consistencyScore` renormaliza os
+pesos de `docs/MORSE-REFERENCE.md#5` quando alguma categoria ainda não tem
+amostra, em vez de contar a ausência como penalidade zero.
 
 ---
 
@@ -525,8 +533,8 @@ núcleo. Se aparecer `1200 / wpm` dentro de uma store, está no lugar errado.
 | `UnderConstruction.svelte` | Tela cuja fase ainda não chegou: diz o que virá e quando | ✅ |
 | `MorseTable.svelte` | Tabela de referência, clique toca o som | ⬜ |
 | `KeyInput.svelte` | Superfície de chaveamento (teclado + toque), com indicador de tom | ✅ |
-| `TimingChart.svelte` | Barras de timing real vs ideal, canvas, redesenho em rAF | ⬜ |
-| `ElementHistogram.svelte` | Histograma de durações de elemento | ⬜ |
+| `TimingChart.svelte` | Barras de timing real vs ideal, canvas, redesenho em rAF | ✅ |
+| `ElementHistogram.svelte` | Histograma de durações de elemento | ✅ |
 | `CopyInput.svelte` | Campo de digitação do treino de recepção | ⬜ |
 | `DiffView.svelte` | Alinhamento enviado × digitado, com marcação de erro | ✅ |
 | `SpeedControl.svelte` | Ajuste de char/effective WPM, com o limite entre eles | ✅ |
@@ -548,7 +556,7 @@ da home.
 | `/learn` | RF-2.x | ⬜ |
 | `/copy` | RF-3.1 (parcial: aleatório letras/números, sem palavras/callsigns/QSO) · 3.2 (só por blocos) · 3.3, 3.4 ✅ · 3.5 pendente | 🚧 |
 | `/send` | RF-4.1, 4.3, 4.4, 4.5, 4.6, 4.7 ✅ · 4.2 (só straight key, iâmbico pendente) | 🚧 |
-| `/timing` | RF-5.x | ⬜ |
+| `/timing` | RF-5.x | ✅ |
 | `/reference` | RF-6.1, 6.2, 6.4, 6.5 ✅ · 6.3 (códigos Q) pendente | 🚧 |
 | `/settings` | RF-7.1, 7.2 ✅ · 7.3–7.6 pendentes | 🚧 |
 | `/stats` | RF-8.x | ⬜ |

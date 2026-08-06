@@ -46,6 +46,12 @@
 	let toneOn = $state(false);
 	let surfaceEl: HTMLDivElement | undefined;
 	let rafId = 0;
+	// `onMount` never runs during SSR, but Svelte still runs `onDestroy` right
+	// after the server render — guards the cleanup below, which otherwise
+	// calls browser-only APIs (`cancelAnimationFrame`, `window`) that don't
+	// exist in that pass. Only matters for pages that render this component
+	// unconditionally instead of behind user interaction.
+	let mounted = false;
 
 	keyer.onToneChange = (on) => sidetone.gate(on);
 	keyer.onElement = (el) => onElement?.(el);
@@ -84,12 +90,14 @@
 	}
 
 	onMount(() => {
+		mounted = true;
 		keyboardSource.attach(window);
 		if (surfaceEl) pointerSource.attach(surfaceEl);
 		rafId = requestAnimationFrame(frame);
 	});
 
 	onDestroy(() => {
+		if (!mounted) return;
 		cancelAnimationFrame(rafId);
 		keyboardSource.detach();
 		pointerSource.detach();
