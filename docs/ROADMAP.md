@@ -76,21 +76,43 @@ Notas de implementação que valem para a próxima fase:
 
 ---
 
-## Fase 2 — Transmissão com straight key ⬜
+## Fase 2 — Transmissão com straight key ✅
 
-- [ ] `platform/input/keyboard.ts` — `event.timeStamp`, descarte de `repeat`,
+- [x] `platform/input/keyboard.ts` — `event.timeStamp`, descarte de `repeat`,
       `preventDefault`, liberação da tecla ao perder foco
-- [ ] `morse/keyer.ts` — modo `straight` (elemento pela duração do pressionamento)
-- [ ] `morse/decode.ts` — `decodeTimeline` com limiares fixos (2u / 2u / 5u)
-- [ ] `KeyInput.svelte` — superfície de chaveamento com indicador de tom
-- [ ] Sidetone ligado ao keyer, latência imperceptível — RF-4.3
-- [ ] `/send` com alvo, decodificação ao vivo e pontuação — RF-4.1, 4.4, 4.5
-- [ ] Modo livre de chaveamento — RF-4.7
-- [ ] `platform/input/pointer.ts` — chaveamento por toque/mouse — RF-4.6
-- [ ] Testes do keyer com timestamps injetados, sem relógio real
+- [x] `morse/keyer.ts` — modo `straight` (elemento pela duração do pressionamento)
+- [x] `morse/decode.ts` — `decodeTimeline` com limiares fixos (2u / 2u / 5u)
+- [x] `KeyInput.svelte` — superfície de chaveamento com indicador de tom
+- [x] Sidetone ligado ao keyer, latência imperceptível — RF-4.3
+- [x] `/send` com alvo, decodificação ao vivo e pontuação — RF-4.1, 4.4, 4.5
+- [x] Modo livre de chaveamento — RF-4.7
+- [x] `platform/input/pointer.ts` — chaveamento por toque/mouse — RF-4.6
+- [x] Testes do keyer com timestamps injetados, sem relógio real
 
 **Critérios de saída:** chavear `HELLO` na barra de espaço decodifica como
-`HELLO`; o tom não fica preso ao trocar de janela no meio de um dah.
+`HELLO`; o tom não fica preso ao trocar de janela no meio de um dah. —
+**atingidos** (verificado manualmente no navegador; `alt-tab`/perda de foco
+libera a tecla via `blur` em `keyboard.ts`).
+
+Notas de implementação que valem para a próxima fase:
+
+- `Sidetone` (fase 1) tinha o `AudioContext` num campo de construtor, o que
+  quebraria a renderização no servidor assim que um componente real o
+  instanciasse (o mesmo problema que `TimelinePlayer` já evitava com um
+  getter lazy). Corrigido para o mesmo padrão: `ctx` só é buscado em `start()`.
+- Os três limiares de decodificação (dit/dah, gap de elemento/caractere, gap
+  de caractere/palavra) viraram uma função só, `decode.decodeThresholds`,
+  reaproveitada por `keyer.ts` para classificar cada elemento assim que a
+  tecla sobe — evita duplicar a conta em dois módulos e, principalmente,
+  evita hardcodar "2 unidades" em vez de usar as durações reais (que sob
+  Farnsworth pesado esticam bem além de `2 × unitMs`).
+- `Keyer` ganhou `setSpeed()` e a função livre `elementsToTimelineEvents()`
+  (fora da classe), nenhum dos dois no esboço original em
+  [MODULES](./MODULES.md#-keyerts--máquina-de-estado-do-chaveamento). A
+  segunda é o que deixa `/send` alimentar `decodeTimeline` — a mesma função
+  pura testada com `encodeText` — a partir do que o próprio `Keyer` coletou.
+- Iâmbico (`paddleDown`/`paddleUp`) lança em vez de fazer algo pela metade.
+  A fase 5 implementa de verdade, com bateria de testes própria para A vs B.
 
 ---
 

@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { CHARACTERS } from './alphabet';
-import { patternToText, UNKNOWN_CHAR } from './decode';
-import { textToPattern } from './encode';
+import { decodeThresholds, decodeTimeline, patternToText, UNKNOWN_CHAR } from './decode';
+import { encodeText, textToPattern, type TimelineEvent } from './encode';
+import { DEFAULT_SPEED, type SpeedSettings } from './timing';
 
 describe('patternToText', () => {
 	it('decodes characters separated by spaces', () => {
@@ -82,5 +83,116 @@ describe('round-trip', () => {
 		expect(patternToText(textToPattern('<BT>'))).toBe('=');
 		// A prosign with a pattern of its own does come back as itself.
 		expect(patternToText(textToPattern('<SK>'))).toBe('<SK>');
+	});
+});
+
+// No Farnsworth, round numbers: unit 60 ms. dit/dah threshold 120 ms,
+// element/char-gap threshold 120 ms, char/word-gap threshold 300 ms.
+const SPEED: SpeedSettings = { charWpm: 20, effectiveWpm: 20 };
+
+describe('decodeThresholds', () => {
+	it('collapses to the textbook 2u / 2u / 5u table with no Farnsworth', () => {
+		const t = decodeThresholds(SPEED);
+		expect(t.ditDahMs).toBe(120);
+		expect(t.elementCharMs).toBe(120);
+		expect(t.charWordMs).toBe(300);
+	});
+
+	it('stretches the gap thresholds, but not the dit/dah one, under Farnsworth', () => {
+		const t = decodeThresholds({ charWpm: 20, effectiveWpm: 10 });
+		expect(t.ditDahMs).toBe(120); // element timing is never stretched
+		expect(t.elementCharMs).toBeGreaterThan(120);
+		expect(t.charWordMs).toBeGreaterThan(t.elementCharMs);
+	});
+});
+
+describe('decodeTimeline', () => {
+	it('decodes a dit followed by a char gap, then a dah — MORSE-REFERENCE example', () => {
+		const events: TimelineEvent[] = [
+			{ on: true, startMs: 0, durMs: 60 }, // E
+			{ on: false, startMs: 60, durMs: 180 }, // char gap
+			{ on: true, startMs: 240, durMs: 180 } // T
+		];
+		const decoded = decodeTimeline(events, { speed: SPEED });
+		expect(decoded.map((d) => d.char)).toEqual(['E', 'T']);
+	});
+
+	it('round-trips through encodeText for plain text', () => {
+		for (const text of ['HELLO WORLD', 'CQ CQ CQ DE PY2ABC K', 'PARIS']) {
+			const timeline = encodeText(text, SPEED);
+			const decoded = decodeTimeline(timeline.events, { speed: SPEED });
+			expect(decoded.map((d) => d.char).join('')).toBe(timeline.text);
+		}
+	});
+
+	it('round-trips under Farnsworth spacing too', () => {
+		const speed: SpeedSettings = { charWpm: 20, effectiveWpm: 10 };
+		const timeline = encodeText('HI OM', speed);
+		const decoded = decodeTimeline(timeline.events, { speed });
+		expect(decoded.map((d) => d.char).join('')).toBe('HI OM');
+	});
+
+	it('defaults to DEFAULT_SPEED when no speed is given', () => {
+		const timeline = encodeText('HI', DEFAULT_SPEED);
+		const decoded = decodeTimeline(timeline.events);
+		expect(decoded.map((d) => d.char).join('')).toBe('HI');
+	});
+
+	it('ignores leading silence before the first element', () => {
+		const events: TimelineEvent[] = [
+			{ on: false, startMs: 0, durMs: 1000 },
+			{ on: true, startMs: 1000, durMs: 60 }
+		];
+		expect(decodeTimeline(events, { speed: SPEED }).map((d) => d.char)).toEqual(['E']);
+	});
+
+	it('accumulates a gap reported in several short slices before crossing a threshold', () => {
+		// A live keyer might not hand decodeTimeline one long gap event; the
+		// silence has to add up correctly across pieces regardless.
+		const events: TimelineEvent[] = [
+			{ on: true, startMs: 0, durMs: 60 }, // E
+			{ on: false, startMs: 60, durMs: 80 }, // 80ms so far: not a char gap yet
+			{ on: false, startMs: 140, durMs: 70 }, // 150ms total: now it is (>=120)
+			{ on: false, startMs: 210, durMs: 100 }, // 250ms total: still not a word gap
+			{ on: false, startMs: 310, durMs: 100 }, // 350ms total: now it is (>=300)
+			{ on: true, startMs: 410, durMs: 60 } // E, in a new word
+		];
+		const decoded = decodeTimeline(events, { speed: SPEED });
+		expect(decoded.map((d) => d.char)).toEqual(['E', ' ', 'E']);
+		// Only one space for the one gap, no matter how many slices it arrived in.
+		expect(decoded.filter((d) => d.char === ' ')).toHaveLength(1);
+	});
+
+	it('marks an element close to the dit/dah threshold as not confident', () => {
+		const onThreshold: TimelineEvent[] = [{ on: true, startMs: 0, durMs: 120 }]; // exactly at 120ms
+		expect(decodeTimeline(onThreshold, { speed: SPEED })[0].confident).toBe(false);
+
+		const farFromThreshold: TimelineEvent[] = [{ on: true, startMs: 0, durMs: 60 }]; // a clean dit
+		expect(decodeTimeline(farFromThreshold, { speed: SPEED })[0].confident).toBe(true);
+	});
+
+	it('marks an unrecognized pattern with UNKNOWN_CHAR but keeps the raw pattern', () => {
+		const events: TimelineEvent[] = [
+			{ on: true, startMs: 0, durMs: 60 },
+			{ on: false, startMs: 60, durMs: 60 },
+			{ on: true, startMs: 120, durMs: 60 },
+			{ on: false, startMs: 180, durMs: 60 },
+			{ on: true, startMs: 240, durMs: 60 },
+			{ on: false, startMs: 300, durMs: 60 },
+			{ on: true, startMs: 360, durMs: 60 },
+			{ on: false, startMs: 420, durMs: 60 },
+			{ on: true, startMs: 480, durMs: 60 },
+			{ on: false, startMs: 540, durMs: 60 },
+			{ on: true, startMs: 600, durMs: 60 },
+			{ on: false, startMs: 660, durMs: 60 },
+			{ on: true, startMs: 720, durMs: 60 } // 7 dits in a row: not in the table
+		];
+		const decoded = decodeTimeline(events, { speed: SPEED });
+		expect(decoded).toHaveLength(1);
+		expect(decoded[0]).toMatchObject({ char: UNKNOWN_CHAR, pattern: '.......' });
+	});
+
+	it('throws for adaptive decoding, which is not implemented yet', () => {
+		expect(() => decodeTimeline([], { adaptive: true })).toThrow();
 	});
 });
