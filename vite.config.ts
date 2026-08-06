@@ -1,7 +1,9 @@
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
-import { defineConfig } from 'vite';
+// From 'vitest/config' rather than 'vite': same defineConfig, plus the `test`
+// key, which vite's own types do not know about.
+import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
 	plugins: [

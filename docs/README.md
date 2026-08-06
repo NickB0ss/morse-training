@@ -15,8 +15,10 @@ e a **transmitir** (chavear com timing correto), com análise de precisão.
 
 ## Estado atual
 
-**Fase 0 em andamento.** Scaffold do SvelteKit pronto, `morse/alphabet` escrito.
-O detalhamento do que falta está no [ROADMAP](./ROADMAP.md).
+**Fase 0 concluída.** O núcleo determinístico (`alphabet`, `timing`, `encode`,
+`patternToText`) está escrito e coberto por testes, o layout com as 8 rotas está
+de pé e `/reference` já é utilizável. Nada toca áudio ou teclado ainda — isso é a
+fase 1. O detalhamento do que falta está no [ROADMAP](./ROADMAP.md).
 
 ## Convenções
 
