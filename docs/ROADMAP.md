@@ -1,0 +1,145 @@
+# Roadmap — o que falta até o projeto final
+
+Cada fase entrega algo **utilizável**, não uma camada horizontal. Uma fase só
+fecha quando seus critérios de saída passam.
+
+Estado: ✅ feito · 🚧 em andamento · ⬜ não começado
+
+---
+
+## Fase 0 — Fundação 🚧
+
+Base do projeto e núcleo determinístico. Nada toca áudio ou tecla ainda.
+
+- [x] Scaffold SvelteKit + TypeScript + Vite
+- [x] Tailwind 4, `adapter-static`, Vitest configurados
+- [x] `morse/alphabet.ts` — tabela completa, prosigns, `KOCH_ORDER`
+- [ ] `morse/timing.ts` — `durationsFor`, Farnsworth, conversões de WPM
+- [ ] `morse/encode.ts` — texto → `Timeline` com índice de caractere
+- [ ] `morse/decode.ts` — `patternToText` (determinístico)
+- [ ] Testes: round-trip `decode(encode(x)) === x` para todo o alfabeto
+- [ ] Testes: `PARIS ` = 50 unidades; Farnsworth com `s === c` volta a 3u/7u
+- [ ] Layout raiz + navegação entre as 8 rotas (páginas ainda vazias)
+- [ ] `/reference` funcional (tabela e busca, ainda sem áudio) — RF-6.1, 6.4, 6.5
+- [ ] Scripts `npm test`, `npm run check`, `npm run build`
+- [ ] CI no GitHub Actions: check + test + build
+- [ ] README do projeto
+
+**Critérios de saída:** `npm test` verde com o round-trip completo do alfabeto;
+`npm run build` gera site estático; `/reference` navegável.
+
+---
+
+## Fase 1 — Áudio e recepção ⬜
+
+Primeiro momento em que o projeto vira treino de verdade.
+
+- [ ] `platform/audio/context.ts` — singleton, `resumeAudio` em gesto do usuário
+- [ ] `platform/audio/sidetone.ts` — oscilador contínuo, gate com rampa de 5 ms
+- [ ] `platform/audio/player.ts` — `TimelinePlayer` agendado em `currentTime`
+- [ ] Clique na tabela de `/reference` toca o caractere — RF-6.2
+- [ ] `morse/content.ts` — `randomChars`, `randomGroups`, PRNG com seed
+- [ ] `morse/session.ts` — `alignAttempts` (Levenshtein com rastreio), `scoreSession`
+- [ ] `stores/settings.svelte.ts` + `platform/storage/settings.ts`
+- [ ] `SpeedControl.svelte` com trava `effectiveWpm ≤ charWpm` — RF-7.1
+- [ ] `/copy` no modo por blocos, com grupos de 5 — RF-3.1 (parcial), 3.2
+- [ ] `DiffView.svelte` — alinhamento enviado × digitado — RF-3.3
+- [ ] `/settings` com velocidade, tom e volume — RF-7.1, 7.2
+
+**Critérios de saída:** dá para praticar recepção de grupos de 5 do começo ao
+fim, ouvindo áudio limpo (sem click), com correção alinhada corretamente quando
+o usuário omite uma letra.
+
+---
+
+## Fase 2 — Transmissão com straight key ⬜
+
+- [ ] `platform/input/keyboard.ts` — `event.timeStamp`, descarte de `repeat`,
+      `preventDefault`, liberação da tecla ao perder foco
+- [ ] `morse/keyer.ts` — modo `straight` (elemento pela duração do pressionamento)
+- [ ] `morse/decode.ts` — `decodeTimeline` com limiares fixos (2u / 2u / 5u)
+- [ ] `KeyInput.svelte` — superfície de chaveamento com indicador de tom
+- [ ] Sidetone ligado ao keyer, latência imperceptível — RF-4.3
+- [ ] `/send` com alvo, decodificação ao vivo e pontuação — RF-4.1, 4.4, 4.5
+- [ ] Modo livre de chaveamento — RF-4.7
+- [ ] `platform/input/pointer.ts` — chaveamento por toque/mouse — RF-4.6
+- [ ] Testes do keyer com timestamps injetados, sem relógio real
+
+**Critérios de saída:** chavear `HELLO` na barra de espaço decodifica como
+`HELLO`; o tom não fica preso ao trocar de janela no meio de um dah.
+
+---
+
+## Fase 3 — Analisador de timing ⬜
+
+- [ ] `morse/analysis.ts` — `analyzeFist`, `ElementStats`, score de consistência
+- [ ] Diagnósticos em texto conforme a tabela de regras — RF-5.5
+- [ ] `TimingChart.svelte` — canvas, real vs ideal, redesenho em rAF — RF-5.1
+- [ ] `ElementHistogram.svelte` — RF-5.3
+- [ ] `/timing` completa com todas as métricas — RF-5.2, 5.4
+- [ ] Estimativa de WPM a partir do próprio chaveamento
+- [ ] Respeitar `prefers-reduced-motion` — RNF-4.5
+- [ ] Testes: punho com defeito conhecido produz o diagnóstico esperado
+
+**Critérios de saída:** chavear deliberadamente com dahs curtos faz a página
+apontar exatamente esse defeito, com a razão numérica correta.
+
+---
+
+## Fase 4 — Koch, progresso e estatísticas ⬜
+
+- [ ] `platform/storage/history.ts` — IndexedDB, esquema versionado com migração
+- [ ] `stores/progress.svelte.ts` — progresso Koch e stats por caractere
+- [ ] `session.ts` — `shouldUnlockNext`, `nextDrillChar` com viés para os fracos
+- [ ] `/learn` completa — RF-2.1 a 2.6
+- [ ] Matriz de confusão coletada em `/learn` e `/copy` — RF-3.5
+- [ ] `/stats` — evolução, precisão por caractere, matriz — RF-8.1 a 8.4
+- [ ] `/` dashboard com progresso, streak e recomendação — RF-1.1 a 1.5
+- [ ] Export/import JSON e apagar dados — RF-7.6
+- [ ] Testes de migração de esquema entre versões
+
+**Critérios de saída:** um usuário novo chega a 5 caracteres dominados usando só
+a interface, fecha o navegador, reabre e o progresso continua.
+
+---
+
+## Fase 5 — Conteúdo avançado e refinamentos ⬜
+
+- [ ] `content.ts` — `commonWords`, `callsigns`, `qsoScript` — RF-3.1 (completo)
+- [ ] `/copy` no modo ao vivo, sem pausa — RF-3.2
+- [ ] Decodificação adaptativa (k-means 1D para estimar a unidade)
+- [ ] Keyer iâmbico modos A e B, com memória de pá — RF-4.2
+- [ ] Remapeamento de teclas e escolha de modo iâmbico — RF-7.3, 7.4
+- [ ] Códigos Q e abreviações em `/reference` — RF-6.3
+- [ ] Testes: A e B divergem exatamente no elemento extra do squeeze
+
+**Critérios de saída:** QSO simulado copiável de ponta a ponta; keyer iâmbico
+gera elementos no timing correto e A/B se comportam conforme a especificação.
+
+---
+
+## Fase 6 — Acabamento e lançamento ⬜
+
+- [ ] PWA: service worker, manifest, funcionamento offline — RNF-4.2
+- [ ] Passagem de acessibilidade: foco, contraste, leitor de tela — RNF-4.4
+- [ ] Teste em Safari e em mobile real — RNF-4.1
+- [ ] Verificação de latência de input contra o alvo de 2 ms — RNF-1.2
+- [ ] Deploy no GitHub Pages via Actions
+- [ ] Tela de ajuda: por que Koch, por que não existe modo devagar
+- [ ] Passagem final nos critérios de aceite da [SPEC §5](./SPEC.md#5-critérios-de-aceite-do-produto-final)
+
+**Critérios de saída:** os 7 critérios de aceite do produto verificados, site no
+ar e funcionando offline.
+
+---
+
+## Riscos conhecidos
+
+| Risco | Mitigação |
+|---|---|
+| Latência/jitter de áudio variando por navegador | Agendamento na timeline do `AudioContext` (D-2); medir em Chrome, Firefox e Safari na fase 6 |
+| Safari com política de autoplay mais restrita | `resumeAudio()` sempre atrás de gesto explícito, com aviso na UI (RNF-2.4) |
+| Keyer iâmbico é sutil e fácil de errar | Deixado para a fase 5, com bateria de testes de timestamp injetado |
+| Alinhamento de texto errado corrompe toda a estatística | `alignAttempts` entra cedo (fase 1) e com testes próprios |
+| Perda de progresso em mudança de esquema | Esquema versionado desde a fase 4 + export JSON |
+| Teclado de celular não gera evento utilizável para chavear | `pointer.ts` como caminho de entrada primário no mobile |
