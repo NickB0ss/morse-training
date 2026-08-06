@@ -41,25 +41,38 @@ Notas de implementação que valem para as próximas fases:
 
 ---
 
-## Fase 1 — Áudio e recepção 🚧 (próxima)
+## Fase 1 — Áudio e recepção ✅
 
 Primeiro momento em que o projeto vira treino de verdade.
 
-- [ ] `platform/audio/context.ts` — singleton, `resumeAudio` em gesto do usuário
-- [ ] `platform/audio/sidetone.ts` — oscilador contínuo, gate com rampa de 5 ms
-- [ ] `platform/audio/player.ts` — `TimelinePlayer` agendado em `currentTime`
-- [ ] Clique na tabela de `/reference` toca o caractere — RF-6.2
-- [ ] `morse/content.ts` — `randomChars`, `randomGroups`, PRNG com seed
-- [ ] `morse/session.ts` — `alignAttempts` (Levenshtein com rastreio), `scoreSession`
-- [ ] `stores/settings.svelte.ts` + `platform/storage/settings.ts`
-- [ ] `SpeedControl.svelte` com trava `effectiveWpm ≤ charWpm` — RF-7.1
-- [ ] `/copy` no modo por blocos, com grupos de 5 — RF-3.1 (parcial), 3.2
-- [ ] `DiffView.svelte` — alinhamento enviado × digitado — RF-3.3
-- [ ] `/settings` com velocidade, tom e volume — RF-7.1, 7.2
+- [x] `platform/audio/context.ts` — singleton, `resumeAudio` em gesto do usuário
+- [x] `platform/audio/sidetone.ts` — oscilador contínuo, gate com rampa de 5 ms
+- [x] `platform/audio/player.ts` — `TimelinePlayer` agendado em `currentTime`
+- [x] Clique na tabela de `/reference` toca o caractere — RF-6.2
+- [x] `morse/content.ts` — `randomChars`, `randomGroups`, PRNG com seed
+- [x] `morse/session.ts` — `alignAttempts` (Levenshtein com rastreio), `scoreSession`
+- [x] `stores/settings.svelte.ts` + `platform/storage/settings.ts`
+- [x] `SpeedControl.svelte` com trava `effectiveWpm ≤ charWpm` — RF-7.1
+- [x] `/copy` no modo por blocos, com grupos de 5 — RF-3.1 (parcial), 3.2
+- [x] `DiffView.svelte` — alinhamento enviado × digitado — RF-3.3
+- [x] `/settings` com velocidade, tom e volume — RF-7.1, 7.2
 
 **Critérios de saída:** dá para praticar recepção de grupos de 5 do começo ao
 fim, ouvindo áudio limpo (sem click), com correção alinhada corretamente quando
-o usuário omite uma letra.
+o usuário omite uma letra. — **atingidos.**
+
+Notas de implementação que valem para a próxima fase:
+
+- `TimelinePlayer` busca o `AudioContext` só na hora de tocar (getter, não
+  campo de instância) porque o componente que o instancia roda também durante
+  o SSR do build estático, onde `AudioContext` não existe.
+- `scoreSession` recebe um segundo argumento (`SessionMeta`) além de
+  `attempts`: `mode`, `startedAt`, `durationMs` e `speed` são fatos da sessão,
+  não algo recuperável de uma lista de comparações de caractere. Ajuste em
+  relação ao esboço original em [MODULES](./MODULES.md).
+- `alignAttempts` devolve `responseMs`/`atMs` sempre em 0 — o modo por blocos
+  não tem timing por caractere. Um futuro modo ao vivo preenche isso por conta
+  própria.
 
 ---
 

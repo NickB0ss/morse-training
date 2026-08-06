@@ -272,7 +272,10 @@ usuário é avaliado pela sua **consistência**, não por bater uma velocidade a
 
 ---
 
-### ⬜ `content.ts` — Geradores de conteúdo
+### 🚧 `content.ts` — Geradores de conteúdo
+
+`randomChars` e `randomGroups` estão prontos, com PRNG próprio (mulberry32).
+`commonWords`, `callsigns` e `qsoScript` chegam na fase 5.
 
 ```ts
 interface GeneratorOptions {
@@ -296,7 +299,10 @@ Palavras e QSO que não couberem no conjunto liberado são descartados na geraç
 
 ---
 
-### ⬜ `session.ts` — Sessão, pontuação e progressão Koch
+### 🚧 `session.ts` — Sessão, pontuação e progressão Koch
+
+`alignAttempts` e `scoreSession` estão prontos (fase 1); `KochProgress` e o
+resto da progressão Koch chegam na fase 4.
 
 ```ts
 interface Attempt {
@@ -317,6 +323,16 @@ interface SessionResult {
   effectiveWpm: number;
 }
 
+// ✅ scoreSession recebe isto além de attempts: mode, tempo e velocidade são
+// fatos da sessão, não algo recuperável de comparações caractere a caractere.
+// Ajuste em relação ao esboço original deste contrato.
+interface SessionMeta {
+  mode: SessionResult['mode'];
+  startedAt: number;
+  durationMs: number;
+  speed: SpeedSettings;
+}
+
 interface KochProgress {
   unlockedCount: number;                    // quantos da KOCH_ORDER
   perChar: Record<string, CharStats>;
@@ -325,11 +341,14 @@ interface KochProgress {
 
 interface CharStats { correct: number; wrong: number; confusedWith: Record<string, number>; }
 
-/** Alinha enviado x digitado tratando inserção, omissão e troca (Levenshtein
- *  com rastreio), para que uma letra perdida não desalinhe o resto. */
+/** ✅ Alinha enviado x digitado tratando inserção, omissão e troca (Levenshtein
+ *  com rastreio), para que uma letra perdida não desalinhe o resto.
+ *  responseMs/atMs voltam 0: uma comparação de duas strings não carrega
+ *  timing por caractere. */
 alignAttempts(sent: string, typed: string): Attempt[];
 
-scoreSession(attempts: readonly Attempt[]): SessionResult;
+// ✅
+scoreSession(attempts: readonly Attempt[], meta: SessionMeta): SessionResult;
 shouldUnlockNext(progress: KochProgress, window?: number): boolean;   // >=90% em 50
 nextDrillChar(progress: KochProgress, rng: () => number): string;     // viés p/ os fracos
 ```
@@ -345,7 +364,7 @@ lixo.
 Único lugar que toca API de browser. Cada módulo esconde uma API atrás de uma
 interface testável com fake.
 
-### ⬜ `audio/context.ts`
+### ✅ `audio/context.ts`
 
 ```ts
 getAudioContext(): AudioContext;   // singleton, latencyHint 'interactive'
@@ -353,7 +372,7 @@ resumeAudio(): Promise<void>;      // chamar em gesto do usuário
 isAudioReady(): boolean;
 ```
 
-### ⬜ `audio/sidetone.ts`
+### ✅ `audio/sidetone.ts`
 
 Tom ao vivo para o chaveamento. Oscilador contínuo, gate no ganho (D-3).
 
@@ -368,7 +387,7 @@ class Sidetone {
 }
 ```
 
-### ⬜ `audio/player.ts`
+### ✅ `audio/player.ts`
 
 Toca uma `Timeline` inteira, agendada de antemão (D-2).
 
@@ -381,6 +400,11 @@ class TimelinePlayer {
   get positionMs(): number;
 }
 ```
+
+`ctx` é um getter, não um campo preenchido no construtor: o componente que
+instancia `TimelinePlayer` roda também durante o SSR do build estático, onde
+`AudioContext` não existe. Buscar o contexto só na hora de tocar evita que a
+mera construção do player quebre a renderização no servidor.
 
 ### ⬜ `input/keyboard.ts`
 
@@ -405,7 +429,7 @@ senão um `alt-tab` no meio de um dah deixa o tom preso.
 
 Mesma interface `KeySource`, via `pointerdown`/`pointerup`, para mobile (RF-4.6).
 
-### ⬜ `storage/settings.ts`
+### ✅ `storage/settings.ts`
 
 ```ts
 loadSettings(): AppSettings;
@@ -432,7 +456,7 @@ Esquema versionado com migração (RNF-3.3).
 
 | Módulo | Conteúdo | Estado |
 |---|---|---|
-| `settings.svelte.ts` | Configurações reativas, persistidas a cada mudança | ⬜ |
+| `settings.svelte.ts` | Configurações reativas, persistidas a cada mudança | ✅ |
 | `progress.svelte.ts` | Progresso Koch e estatísticas por caractere | ⬜ |
 | `session.svelte.ts` | Sessão em curso: alvo, tentativas, tempo restante | ⬜ |
 
@@ -452,8 +476,8 @@ núcleo. Se aparecer `1200 / wpm` dentro de uma store, está no lugar errado.
 | `TimingChart.svelte` | Barras de timing real vs ideal, canvas, redesenho em rAF | ⬜ |
 | `ElementHistogram.svelte` | Histograma de durações de elemento | ⬜ |
 | `CopyInput.svelte` | Campo de digitação do treino de recepção | ⬜ |
-| `DiffView.svelte` | Alinhamento enviado × digitado, com marcação de erro | ⬜ |
-| `SpeedControl.svelte` | Ajuste de char/effective WPM, com o limite entre eles | ⬜ |
+| `DiffView.svelte` | Alinhamento enviado × digitado, com marcação de erro | ✅ |
+| `SpeedControl.svelte` | Ajuste de char/effective WPM, com o limite entre eles | ✅ |
 | `ProgressRing.svelte` | Progresso Koch | ⬜ |
 | `ConfusionMatrix.svelte` | Matriz de confusão | ⬜ |
 | `StatCard.svelte` | Métrica individual | ⬜ |
@@ -470,11 +494,11 @@ da home.
 |---|---|---|
 | `/` | RF-1.x | 🚧 apresentação do projeto; dashboard real na fase 4 |
 | `/learn` | RF-2.x | ⬜ |
-| `/copy` | RF-3.x | ⬜ |
+| `/copy` | RF-3.1 (parcial: aleatório letras/números, sem palavras/callsigns/QSO) · 3.2 (só por blocos) · 3.3, 3.4 ✅ · 3.5 pendente | 🚧 |
 | `/send` | RF-4.x | ⬜ |
 | `/timing` | RF-5.x | ⬜ |
-| `/reference` | RF-6.1, 6.4, 6.5 ✅ · 6.2 (áudio) e 6.3 (códigos Q) pendentes | 🚧 |
-| `/settings` | RF-7.x | ⬜ |
+| `/reference` | RF-6.1, 6.2, 6.4, 6.5 ✅ · 6.3 (códigos Q) pendente | 🚧 |
+| `/settings` | RF-7.1, 7.2 ✅ · 7.3–7.6 pendentes | 🚧 |
 | `/stats` | RF-8.x | ⬜ |
 
 ---

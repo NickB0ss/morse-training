@@ -15,10 +15,13 @@ e a **transmitir** (chavear com timing correto), com análise de precisão.
 
 ## Estado atual
 
-**Fase 0 concluída.** O núcleo determinístico (`alphabet`, `timing`, `encode`,
-`patternToText`) está escrito e coberto por testes, o layout com as 8 rotas está
-de pé e `/reference` já é utilizável. Nada toca áudio ou teclado ainda — isso é a
-fase 1. O detalhamento do que falta está no [ROADMAP](./ROADMAP.md).
+**Fases 0 e 1 concluídas.** O núcleo determinístico (`alphabet`, `timing`,
+`encode`, `patternToText`, e agora `content` e `session`) está coberto por
+testes; áudio toca de verdade (`platform/audio`); `/reference` toca o som de
+cada caractere; `/copy` já treina recepção em grupos de 5, por blocos, com
+correção alinhada caractere a caractere; `/settings` ajusta velocidade, tom e
+volume, salvos no navegador. Ainda não há chaveamento por teclado — isso é a
+fase 2. O detalhamento do que falta está no [ROADMAP](./ROADMAP.md).
 
 ## Convenções
 
