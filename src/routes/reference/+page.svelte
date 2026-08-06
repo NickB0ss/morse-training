@@ -2,6 +2,23 @@
 	import MorsePattern from '$lib/components/MorsePattern.svelte';
 	import { CHARACTERS, type CharacterKind, type MorseCharacter } from '$lib/morse/alphabet';
 	import { normalizePattern } from '$lib/morse/decode';
+	import { encodeChar } from '$lib/morse/encode';
+	import { resumeAudio } from '$lib/platform/audio/context';
+	import { TimelinePlayer } from '$lib/platform/audio/player';
+	import { settings } from '$lib/stores/settings.svelte';
+
+	const player = new TimelinePlayer();
+	let playing = $state<string | null>(null);
+
+	async function play(char: string) {
+		await resumeAudio();
+		playing = char;
+		await player.play(encodeChar(char, settings.speed), {
+			frequencyHz: settings.frequencyHz,
+			volume: settings.volume
+		});
+		if (playing === char) playing = null;
+	}
 
 	const GROUPS: { kind: CharacterKind; title: string; note?: string }[] = [
 		{ kind: 'letter', title: 'Letras' },
@@ -79,7 +96,7 @@
 	/>
 	<p class="mt-2 text-xs text-slate-500" role="status">
 		{#if term === ''}
-			{CHARACTERS.length} caracteres na tabela. O som chega na próxima fase do projeto.
+			{CHARACTERS.length} caracteres na tabela. Clique em um para ouvir o som.
 		{:else if results.length === 0}
 			Nada encontrado para "{query.trim()}".
 		{:else}
@@ -100,19 +117,27 @@
 
 		<ul class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
 			{#each group.items as item (item.char)}
-				<li
-					class="flex items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-900/50 px-3 py-2.5"
-				>
-					<div class="min-w-0">
-						<span class="font-mono text-lg font-semibold text-slate-100">{item.char}</span>
-						{#if item.name}
-							<span class="block truncate text-xs text-slate-500">{item.name}</span>
-						{/if}
-					</div>
-					<div class="flex shrink-0 flex-col items-end gap-1">
-						<MorsePattern pattern={item.pattern} size="sm" />
-						<span class="font-mono text-xs tracking-wider text-slate-400">{item.pattern}</span>
-					</div>
+				<li>
+					<button
+						type="button"
+						onclick={() => play(item.char)}
+						aria-label="Tocar {item.name ?? item.char}"
+						class="flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors {playing ===
+						item.char
+							? 'border-amber-400/60 bg-amber-500/10'
+							: 'border-slate-800 bg-slate-900/50 hover:border-slate-700 hover:bg-slate-900'}"
+					>
+						<div class="min-w-0">
+							<span class="font-mono text-lg font-semibold text-slate-100">{item.char}</span>
+							{#if item.name}
+								<span class="block truncate text-xs text-slate-500">{item.name}</span>
+							{/if}
+						</div>
+						<div class="flex shrink-0 flex-col items-end gap-1">
+							<MorsePattern pattern={item.pattern} size="sm" />
+							<span class="font-mono text-xs tracking-wider text-slate-400">{item.pattern}</span>
+						</div>
+					</button>
 				</li>
 			{/each}
 		</ul>
