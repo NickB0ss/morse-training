@@ -167,20 +167,64 @@ Notas de implementação que valem para a próxima fase:
 
 ---
 
-## Fase 4 — Koch, progresso e estatísticas ⬜
+## Fase 4 — Koch, progresso e estatísticas ✅
 
-- [ ] `platform/storage/history.ts` — IndexedDB, esquema versionado com migração
-- [ ] `stores/progress.svelte.ts` — progresso Koch e stats por caractere
-- [ ] `session.ts` — `shouldUnlockNext`, `nextDrillChar` com viés para os fracos
-- [ ] `/learn` completa — RF-2.1 a 2.6
-- [ ] Matriz de confusão coletada em `/learn` e `/copy` — RF-3.5
-- [ ] `/stats` — evolução, precisão por caractere, matriz — RF-8.1 a 8.4
-- [ ] `/` dashboard com progresso, streak e recomendação — RF-1.1 a 1.5
-- [ ] Export/import JSON e apagar dados — RF-7.6
-- [ ] Testes de migração de esquema entre versões
+- [x] `platform/storage/history.ts` — IndexedDB, esquema versionado com migração
+- [x] `stores/progress.svelte.ts` — progresso Koch e stats por caractere
+- [x] `session.ts` — `shouldUnlockNext`, `nextDrillChar` com viés para os fracos
+- [x] `/learn` completa — RF-2.1 a 2.6
+- [x] Matriz de confusão coletada em `/learn` e `/copy` — RF-3.5
+- [x] `/stats` — evolução, precisão por caractere, matriz — RF-8.1 a 8.4
+- [x] `/` dashboard com progresso, streak e recomendação — RF-1.1 a 1.5
+- [x] Export/import JSON e apagar dados — RF-7.6
+- [x] Testes de migração de esquema entre versões
 
 **Critérios de saída:** um usuário novo chega a 5 caracteres dominados usando só
-a interface, fecha o navegador, reabre e o progresso continua.
+a interface, fecha o navegador, reabre e o progresso continua. — **atingidos**
+(verificado manualmente no navegador com Playwright: `/learn` grava sessão e
+progresso no IndexedDB, `/stats` e `/` refletem o histórico, export → apagar →
+import devolve o estado idêntico; `npm test` cobre a progressão Koch e a
+migração de esquema).
+
+Notas de implementação que valem para a próxima fase:
+
+- `KochProgress` ganhou um campo além do esboço em [MODULES](./MODULES.md#-sessionts--sessão-pontuação-e-progressão-koch):
+  `recentCurrent`, a janela rolante (até 50 entradas) de acertos/erros do
+  caractere em treino. RF-2.5 pede "≥ 90% em uma janela de 50 respostas com o
+  caractere novo" especificamente — não uma taxa acumulada desde sempre — e
+  isso não dá para derivar de `CharStats.correct`/`wrong` sozinhos, que são
+  contadores vitalícios. Manter a janela só para o caractere atual (em vez de
+  todos os 40) evita inflar `CharStats` com histórico que só importa enquanto
+  aquele caractere está sendo aprendido.
+- "Esquema versionado com migração" (RNF-3.3) não é bump de versão do
+  IndexedDB a cada mudança de forma — isso obrigaria reescrever
+  `onupgradeneeded` toda vez que `KochProgress` ganhasse um campo. Em vez
+  disso, `sanitizeProgress`/`sanitizeSession` em `history.ts` preenchem o que
+  falta em um registro mais antigo, do mesmo jeito que `storage/settings.ts`
+  já fazia para `localStorage`. `DB_VERSION` só sobe quando o *layout* de
+  stores muda de verdade. Testado com `fake-indexeddb`
+  (`history.test.ts`), incluindo o caso de um registro anterior ao campo
+  `recentCurrent`.
+- `ProgressStore` (a store reativa) precisou de `$state.snapshot()` antes de
+  passar `KochProgress` ou `SessionResult` para `saveProgress`/`saveSession`:
+  o algoritmo de clonagem estruturada do IndexedDB rejeita o proxy reativo do
+  Svelte 5 direto (`DataCloneError: ... could not be cloned`), então persistir
+  sem o snapshot falha silenciosamente atrás de uma promise não tratada — só
+  apareceu testando de verdade no navegador, não em teste unitário isolado
+  (`morse/session.ts` é puro e nunca vê um `$state`).
+- `/learn` responde por `keydown` cru na janela, não por um `<input>` (RF-2.2,
+  2.4) — o mesmo padrão de "sem `$state` em handler de tecla" que
+  `KeyInput.svelte` já seguia para o chaveamento, aqui simplificado porque não
+  há gate de áudio por frame, só leitura de uma tecla por vez.
+- Um erro na rodada reenfileira o mesmo caractere para a próxima tentativa
+  (RF-2.3) em vez de deixar o sorteio ponderado de `nextDrillChar` decidir
+  quando ele volta — junto com o viés a favor de caracteres fracos, o efeito
+  combinado é retry imediato **e** reforço nas rodadas seguintes.
+- O dashboard (`/`) substituiu o conteúdo de apresentação do projeto que
+  vivia em `+page.svelte` desde a fase 0 — wordmark, cards das 8 telas, tabela
+  de timing. RF-1.1 a 1.5 pedem uma tela funcional de progresso, não uma
+  landing page; a apresentação do projeto fica pendente de um novo lar (tela
+  de ajuda, fase 6) se ainda fizer sentido.
 
 ---
 

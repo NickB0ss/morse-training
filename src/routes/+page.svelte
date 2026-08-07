@@ -1,120 +1,109 @@
 <script lang="ts">
-	import MorsePattern from '$lib/components/MorsePattern.svelte';
-	import { NAV_ITEMS } from '$lib/navigation';
-	import { patternOf } from '$lib/morse/alphabet';
-	import { durationsFor, DEFAULT_SPEED } from '$lib/morse/timing';
+	/** RF-1.x: Koch progress, streak, recommendation, and the last 5 sessions. */
+	import { KOCH_ORDER } from '$lib/morse/alphabet';
+	import {
+		computeStreakDays,
+		recommendNextMode,
+		totalPracticeMs,
+		type SessionResult
+	} from '$lib/morse/session';
+	import { progressStore } from '$lib/stores/progress.svelte';
+	import { settings } from '$lib/stores/settings.svelte';
 
-	const screens = NAV_ITEMS.filter((item) => item.href !== '/');
-	const wordmark = [...'MORSE'].map((char) => ({ char, pattern: patternOf(char) as string }));
-	const d = durationsFor(DEFAULT_SPEED);
-	const round = (ms: number) => `${Math.round(ms)} ms`;
+	const MODE_LABEL: Record<SessionResult['mode'], string> = {
+		learn: 'Aprender',
+		copy: 'Receber',
+		send: 'Transmitir'
+	};
+	const MODE_HREF: Record<SessionResult['mode'], string> = {
+		learn: '/learn',
+		copy: '/copy',
+		send: '/send'
+	};
 
-	const rows = [
-		{ label: 'dit', value: round(d.ditMs) },
-		{ label: 'dah', value: round(d.dahMs) },
-		{ label: 'gap entre elementos', value: round(d.elementGapMs) },
-		{ label: 'gap entre caracteres', value: round(d.charGapMs) },
-		{ label: 'gap entre palavras', value: round(d.wordGapMs) }
-	];
+	const dominated = $derived(progressStore.dominatedChars);
+	const remaining = $derived(KOCH_ORDER.length - progressStore.progress.unlockedCount);
+	const streak = $derived(computeStreakDays(progressStore.sessions));
+	const practicedMs = $derived(totalPracticeMs(progressStore.sessions));
+	const recommendation = $derived(recommendNextMode(progressStore.progress, settings.speed));
+	const lastSessions = $derived(
+		[...progressStore.sessions].sort((a, b) => b.startedAt - a.startedAt).slice(0, 5)
+	);
+
+	function formatPracticedTime(ms: number): string {
+		const totalMinutes = Math.round(ms / 60000);
+		const h = Math.floor(totalMinutes / 60);
+		const m = totalMinutes % 60;
+		if (h === 0) return `${m} min`;
+		return `${h}h${m.toString().padStart(2, '0')}`;
+	}
+
+	function formatDate(ms: number): string {
+		return new Date(ms).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+	}
 </script>
 
 <svelte:head><title>Morse Training</title></svelte:head>
 
-<section class="max-w-2xl">
-	<span class="flex items-center gap-4" aria-label="MORSE em código">
-		{#each wordmark as letter (letter.char)}
-			<MorsePattern pattern={letter.pattern} />
-		{/each}
-	</span>
-	<h1 class="mt-4 text-4xl font-semibold text-slate-100">Treino de código Morse</h1>
-	<p class="mt-4 text-lg text-slate-400">
-		Aprender a <strong class="text-slate-200">receber</strong> — ouvir e escrever — e a
-		<strong class="text-slate-200">transmitir</strong> — chavear com timing que o operador do outro
-		lado decodifica sem esforço.
-	</p>
+<h1 class="text-3xl font-semibold text-slate-100">Seu progresso</h1>
 
-	<div class="mt-6 flex flex-wrap gap-3">
+{#if !progressStore.ready}
+	<p class="mt-6 text-sm text-slate-500">Carregando…</p>
+{:else}
+	<div class="mt-6 grid gap-4 sm:grid-cols-3">
+		<div class="rounded-lg border border-slate-800 bg-slate-900/50 p-4">
+			<p class="text-xs tracking-wider text-slate-500 uppercase">Método Koch</p>
+			<p class="mt-2 text-2xl font-semibold text-slate-100">
+				{dominated.length}<span class="text-slate-500">/{KOCH_ORDER.length}</span>
+			</p>
+			<p class="mt-1 text-sm text-slate-400">
+				dominados · em treino: <span class="font-mono text-amber-300"
+					>{progressStore.progress.currentChar}</span
+				>
+				· faltam {remaining}
+			</p>
+		</div>
+		<div class="rounded-lg border border-slate-800 bg-slate-900/50 p-4">
+			<p class="text-xs tracking-wider text-slate-500 uppercase">Streak</p>
+			<p class="mt-2 text-2xl font-semibold text-slate-100">
+				{streak} <span class="text-base font-normal text-slate-500">dia{streak === 1 ? '' : 's'}</span>
+			</p>
+			<p class="mt-1 text-sm text-slate-400">dias seguidos com pelo menos uma sessão</p>
+		</div>
+		<div class="rounded-lg border border-slate-800 bg-slate-900/50 p-4">
+			<p class="text-xs tracking-wider text-slate-500 uppercase">Tempo praticado</p>
+			<p class="mt-2 text-2xl font-semibold text-slate-100">{formatPracticedTime(practicedMs)}</p>
+			<p class="mt-1 text-sm text-slate-400">no total, somando todas as sessões</p>
+		</div>
+	</div>
+
+	<div class="mt-8 flex items-center gap-4">
 		<a
-			href="/reference"
+			href={MODE_HREF[recommendation]}
 			class="rounded-md bg-amber-400 px-4 py-2 font-medium text-slate-950 hover:bg-amber-300"
 		>
-			Ver a referência
-		</a>
-		<a
-			href="https://github.com/NickB0ss/morse-training/blob/main/docs/ROADMAP.md"
-			class="rounded-md border border-slate-700 px-4 py-2 font-medium text-slate-300 hover:bg-slate-900"
-		>
-			Roadmap do projeto
+			Continuar treino: {MODE_LABEL[recommendation]}
 		</a>
 	</div>
-</section>
 
-<section class="mt-12 grid gap-4 sm:grid-cols-3">
-	<article class="rounded-lg border border-slate-800 bg-slate-900/50 p-4">
-		<h2 class="font-medium text-slate-100">Método Koch</h2>
-		<p class="mt-2 text-sm text-slate-400">
-			Dois caracteres, na velocidade final, desde a primeira sessão. Um caractere novo só entra com
-			90% de precisão.
-		</p>
-	</article>
-	<article class="rounded-lg border border-slate-800 bg-slate-900/50 p-4">
-		<h2 class="font-medium text-slate-100">Farnsworth</h2>
-		<p class="mt-2 text-sm text-slate-400">
-			O caractere é rápido; o espaço entre eles é esticado. Você ganha tempo para reagir sem
-			aprender o som errado.
-		</p>
-	</article>
-	<article class="rounded-lg border border-slate-800 bg-slate-900/50 p-4">
-		<h2 class="font-medium text-slate-100">Sem morse devagar</h2>
-		<p class="mt-2 text-sm text-slate-400">
-			Não existe modo lento, e isso é de propósito: caractere lento ensina um som que depois trava o
-			seu progresso.
-		</p>
-	</article>
-</section>
-
-<section class="mt-12 grid gap-8 md:grid-cols-[2fr_1fr]">
-	<div>
-		<h2 class="text-sm font-medium tracking-wider text-slate-400 uppercase">As telas</h2>
-		<ul class="mt-4 space-y-2">
-			{#each screens as screen (screen.href)}
-				<li>
-					<a
-						href={screen.href}
-						class="flex items-baseline justify-between gap-4 rounded-lg border border-slate-800 bg-slate-900/50 px-4 py-3 hover:border-slate-700 hover:bg-slate-900"
-					>
-						<span>
-							<span class="font-medium text-slate-100">{screen.label}</span>
-							<span class="mt-0.5 block text-sm text-slate-500">{screen.summary}</span>
-						</span>
-						<span
-							class="shrink-0 rounded-full px-2 py-0.5 text-xs whitespace-nowrap {screen.phase
-								? 'bg-slate-800 text-slate-400'
-								: 'bg-emerald-500/15 text-emerald-300'}"
-						>
-							{screen.phase ?? 'no ar'}
-						</span>
-					</a>
-				</li>
-			{/each}
-		</ul>
-	</div>
-
-	<div>
-		<h2 class="text-sm font-medium tracking-wider text-slate-400 uppercase">
-			Timing a {DEFAULT_SPEED.charWpm} WPM
-		</h2>
-		<p class="mt-2 text-sm text-slate-500">
-			Com velocidade efetiva de {DEFAULT_SPEED.effectiveWpm} WPM: o caractere não muda, só o espaço
-			entre eles.
-		</p>
-		<dl class="mt-4 divide-y divide-slate-800 rounded-lg border border-slate-800 text-sm">
-			{#each rows as row (row.label)}
-				<div class="flex items-center justify-between gap-4 px-4 py-2.5">
-					<dt class="text-slate-400">{row.label}</dt>
-					<dd class="font-mono text-slate-200">{row.value}</dd>
-				</div>
-			{/each}
-		</dl>
-	</div>
-</section>
+	<section class="mt-10 max-w-2xl">
+		<h2 class="text-sm font-medium tracking-wider text-slate-400 uppercase">Últimas sessões</h2>
+		{#if lastSessions.length === 0}
+			<p class="mt-3 text-sm text-slate-500">Nenhuma sessão gravada ainda.</p>
+		{:else}
+			<ul class="mt-3 divide-y divide-slate-800 rounded-lg border border-slate-800">
+				{#each lastSessions as session, i (i)}
+					<li class="flex items-center justify-between gap-4 px-4 py-2.5 text-sm">
+						<span class="text-slate-400">{formatDate(session.startedAt)}</span>
+						<span class="text-slate-200">{MODE_LABEL[session.mode]}</span>
+						<span class="font-mono text-slate-100">{Math.round(session.accuracy * 100)}%</span>
+						<span class="font-mono text-slate-400">{session.effectiveWpm} WPM</span>
+					</li>
+				{/each}
+			</ul>
+			<a href="/stats" class="mt-3 inline-block text-sm text-amber-300 hover:underline">
+				Ver todas as estatísticas →
+			</a>
+		{/if}
+	</section>
+{/if}

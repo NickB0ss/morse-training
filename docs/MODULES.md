@@ -340,10 +340,10 @@ Palavras e QSO que não couberem no conjunto liberado são descartados na geraç
 
 ---
 
-### 🚧 `session.ts` — Sessão, pontuação e progressão Koch
+### ✅ `session.ts` — Sessão, pontuação e progressão Koch
 
-`alignAttempts` e `scoreSession` estão prontos (fase 1); `KochProgress` e o
-resto da progressão Koch chegam na fase 4.
+`alignAttempts` e `scoreSession` prontos desde a fase 1; `KochProgress` e o
+resto da progressão Koch chegaram na fase 4.
 
 ```ts
 interface Attempt {
@@ -390,8 +390,22 @@ alignAttempts(sent: string, typed: string): Attempt[];
 
 // ✅
 scoreSession(attempts: readonly Attempt[], meta: SessionMeta): SessionResult;
+// ✅ deviates from the sketch above: KochProgress carries one more field,
+// `recentCurrent` (a rolling window bounded to `UNLOCK_WINDOW`), because the
+// unlock check needs the last N responses to the *current* character
+// specifically — CharStats' lifetime correct/wrong counters can't answer that.
 shouldUnlockNext(progress: KochProgress, window?: number): boolean;   // >=90% em 50
 nextDrillChar(progress: KochProgress, rng: () => number): string;     // viés p/ os fracos
+// ✅ fase 4, não estava no esboço original: dashboard (RF-1.x) precisa dessas
+// três sem duplicar regra de negócio na rota ou na store.
+createInitialProgress(): KochProgress;
+unlockNext(progress: KochProgress): KochProgress;
+recordAttempt(progress: KochProgress, expected: string, actual: string): KochProgress;
+activeChars(progress: KochProgress): string[];
+dominatedChars(progress: KochProgress): string[];
+totalPracticeMs(sessions: readonly SessionResult[]): number;
+computeStreakDays(sessions: readonly SessionResult[], now?: number): number;
+recommendNextMode(progress: KochProgress, speed: SpeedSettings): SessionResult['mode'];
 ```
 
 O alinhamento é o detalhe que faz ou quebra o `/copy`: comparar posição a
@@ -496,7 +510,7 @@ loadSettings(): AppSettings;
 saveSettings(s: AppSettings): void;
 ```
 
-### ⬜ `storage/history.ts`
+### ✅ `storage/history.ts`
 
 ```ts
 saveSession(r: SessionResult): Promise<void>;
@@ -508,7 +522,13 @@ importAll(json: string): Promise<void>;
 clearAll(): Promise<void>;
 ```
 
-Esquema versionado com migração (RNF-3.3).
+Esquema versionado com migração (RNF-3.3) — mas não como bump de
+`DB_VERSION` do IndexedDB a cada campo novo. `sanitizeProgress` e uma
+sanitização equivalente para sessões preenchem o que um registro mais antigo
+não tinha, o mesmo padrão que `storage/settings.ts` já usa para
+`localStorage`. `DB_VERSION` só sobe quando o layout de object stores muda de
+verdade — nenhuma mudança até agora precisou disso. Testado com
+`fake-indexeddb` (devDependency só de teste).
 
 ---
 
@@ -517,11 +537,25 @@ Esquema versionado com migração (RNF-3.3).
 | Módulo | Conteúdo | Estado |
 |---|---|---|
 | `settings.svelte.ts` | Configurações reativas, persistidas a cada mudança | ✅ |
-| `progress.svelte.ts` | Progresso Koch e estatísticas por caractere | ⬜ |
+| `progress.svelte.ts` | Progresso Koch, histórico de sessões e estatísticas por caractere | ✅ |
 | `session.svelte.ts` | Sessão em curso: alvo, tentativas, tempo restante | ⬜ |
 
 Regra: store **não** contém regra de negócio. Ela guarda estado e delega para o
 núcleo. Se aparecer `1200 / wpm` dentro de uma store, está no lugar errado.
+
+`progress.svelte.ts` não chegou a precisar de `session.svelte.ts` ao lado:
+`/learn`, `/copy` e `/send` continuam guardando o estado de sessão em curso
+(`phase`, `target`, `attempts`) como `$state` local da própria rota — é
+estado específico de UI de cada tela, não algo que outra tela precisaria ler.
+Uma store de sessão só ganharia razão de existir se duas rotas passassem a
+compartilhar uma sessão em andamento, o que não é o caso.
+
+Novidade que o esboço original não previa: `#persist()` (e `addSession`)
+passam por `$state.snapshot()` antes de entregar dados ao IndexedDB. O
+algoritmo de clonagem estruturada do navegador rejeita o proxy reativo do
+Svelte 5 (`DataCloneError: ... could not be cloned`) — só aparece testando de
+verdade no navegador, porque `morse/session.ts` é puro e os testes unitários
+nunca constroem um `KochProgress` a partir de um `$state`.
 
 ---
 
@@ -538,9 +572,14 @@ núcleo. Se aparecer `1200 / wpm` dentro de uma store, está no lugar errado.
 | `CopyInput.svelte` | Campo de digitação do treino de recepção | ⬜ |
 | `DiffView.svelte` | Alinhamento enviado × digitado, com marcação de erro | ✅ |
 | `SpeedControl.svelte` | Ajuste de char/effective WPM, com o limite entre eles | ✅ |
-| `ProgressRing.svelte` | Progresso Koch | ⬜ |
-| `ConfusionMatrix.svelte` | Matriz de confusão | ⬜ |
-| `StatCard.svelte` | Métrica individual | ⬜ |
+| `ProgressRing.svelte` | Progresso Koch | ⬜ (fase 4 renderizou como texto/números em `/`, não anel — ver nota) |
+| `ConfusionMatrix.svelte` | Matriz de confusão | ⬜ (fase 4 renderizou como tabela em `/stats`, não componente — ver nota) |
+| `StatCard.svelte` | Métrica individual | ⬜ (fase 4 renderizou inline em `/`, não componente — ver nota) |
+
+Os três acima ficaram sem componente dedicado: `/` e `/stats` só têm cada um
+o seu próprio card/tabela, então extrair um componente reutilizável não tinha
+um segundo caller para justificar a abstração ainda (regra do projeto: sem
+abstração prematura). Extrai quando uma segunda tela precisar da mesma peça.
 
 ---
 
@@ -552,14 +591,14 @@ da home.
 
 | Rota | RF cobertos | Estado |
 |---|---|---|
-| `/` | RF-1.x | 🚧 apresentação do projeto; dashboard real na fase 4 |
-| `/learn` | RF-2.x | ⬜ |
-| `/copy` | RF-3.1 (parcial: aleatório letras/números, sem palavras/callsigns/QSO) · 3.2 (só por blocos) · 3.3, 3.4 ✅ · 3.5 pendente | 🚧 |
+| `/` | RF-1.x ✅ | ✅ |
+| `/learn` | RF-2.x ✅ | ✅ |
+| `/copy` | RF-3.1 (parcial: aleatório letras/números, sem palavras/callsigns/QSO) · 3.2 (só por blocos) · 3.3, 3.4, 3.5 ✅ | 🚧 |
 | `/send` | RF-4.1, 4.3, 4.4, 4.5, 4.6, 4.7 ✅ · 4.2 (só straight key, iâmbico pendente) | 🚧 |
 | `/timing` | RF-5.x | ✅ |
 | `/reference` | RF-6.1, 6.2, 6.4, 6.5 ✅ · 6.3 (códigos Q) pendente | 🚧 |
-| `/settings` | RF-7.1, 7.2 ✅ · 7.3–7.6 pendentes | 🚧 |
-| `/stats` | RF-8.x | ⬜ |
+| `/settings` | RF-7.1, 7.2, 7.6 ✅ · 7.3–7.5 pendentes | 🚧 |
+| `/stats` | RF-8.x ✅ | ✅ |
 
 ---
 

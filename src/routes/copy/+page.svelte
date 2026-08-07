@@ -11,6 +11,7 @@
 	import { alignAttempts, scoreSession, type SessionResult } from '$lib/morse/session';
 	import { resumeAudio } from '$lib/platform/audio/context';
 	import { TimelinePlayer } from '$lib/platform/audio/player';
+	import { progressStore } from '$lib/stores/progress.svelte';
 	import { settings } from '$lib/stores/settings.svelte';
 
 	const LETTERS = CHARACTERS.filter((c) => c.kind === 'letter').map((c) => c.char);
@@ -67,6 +68,14 @@
 			speed: settings.speed
 		});
 		phase = 'result';
+
+		// RF-3.5: per-character confusion matrix, same accounting /learn uses.
+		// Insertions (`expected === ''`) have nothing to attribute the miss to.
+		for (const attempt of attempts) {
+			if (attempt.expected === '') continue;
+			progressStore.recordAttempt(attempt.expected, attempt.actual);
+		}
+		void progressStore.addSession(result);
 	}
 
 	function onAnswerKeydown(e: KeyboardEvent) {
