@@ -9,7 +9,7 @@
 | Build | Vite 8 |
 | Estilo | Tailwind CSS 4 (plugin Vite) |
 | Testes | Vitest (núcleo em ambiente `node`, sem DOM) |
-| Deploy | `adapter-static` → hospedagem estática (GitHub Pages) |
+| Deploy | `adapter-static` → hospedagem estática (Vercel) |
 
 Sem backend, sem banco, sem autenticação: a aplicação inteira roda no navegador
 e guarda estado localmente.

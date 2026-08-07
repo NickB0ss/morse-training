@@ -249,7 +249,9 @@ gera elementos no timing correto e A/B se comportam conforme a especificação.
 - [ ] Passagem de acessibilidade: foco, contraste, leitor de tela — RNF-4.4
 - [ ] Teste em Safari e em mobile real — RNF-4.1
 - [ ] Verificação de latência de input contra o alvo de 2 ms — RNF-1.2
-- [ ] Deploy no GitHub Pages via Actions
+- [x] Deploy no Vercel — `vercel.json` + `adapter-static`; sem Action própria,
+      o git integration do Vercel builda e publica a cada push (import do
+      repositório em vercel.com é o único passo manual)
 - [ ] Tela de ajuda: por que Koch, por que não existe modo devagar
 - [ ] Passagem final nos critérios de aceite da [SPEC §5](./SPEC.md#5-critérios-de-aceite-do-produto-final)
 
