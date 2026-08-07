@@ -19,6 +19,7 @@
 	import { decodeTimeline } from '$lib/morse/decode';
 	import { elementsToTimelineEvents, type KeyerSnapshot } from '$lib/morse/keyer';
 	import { alignAttempts, scoreSession, type SessionResult } from '$lib/morse/session';
+	import { progressStore } from '$lib/stores/progress.svelte';
 	import { settings } from '$lib/stores/settings.svelte';
 
 	const LETTERS = CHARACTERS.filter((c) => c.kind === 'letter').map((c) => c.char);
@@ -83,6 +84,7 @@
 				durationMs: Date.now() - startedAt,
 				speed: settings.speed
 			});
+			void progressStore.addSession(result);
 		}
 		phase = 'result';
 	}
