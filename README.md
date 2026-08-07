@@ -8,13 +8,15 @@ navegador.
 
 ## Estado
 
-**Fases 0 a 2 concluídas.** O núcleo de Morse está escrito e testado (tabela,
-timing com Farnsworth, texto ↔ timeline, decodificação determinística e
-tolerante, keyer de straight key), as oito rotas existem com navegação, e
-`/reference`, `/copy` e `/send` já são utilizáveis: dá para ouvir e escrever
-código Morse, e para chavear de verdade com a barra de espaço ou por toque,
-com sidetone e decodificação ao vivo. Koch, análise de punho e keyer iâmbico
-são as fases seguintes — veja o [ROADMAP](./docs/ROADMAP.md).
+**Fases 0 a 5 concluídas.** As oito rotas estão todas no ar e utilizáveis:
+progressão Koch em `/learn`, recepção com múltiplas fontes de conteúdo (letras
+soltas, grupos, palavras comuns, indicativos, QSO simulado) em modo por blocos
+ou ao vivo em `/copy`, straight key e paddle iâmbico (modos A/B) com
+remapeamento de teclas em `/send` e `/settings`, análise de punho em
+`/timing`, tabela de referência com códigos Q em `/reference`, dashboard de
+progresso em `/`, e estatísticas/matriz de confusão em `/stats`. Falta a
+Fase 6 — PWA offline, acessibilidade e passagem final de aceite — veja o
+[ROADMAP](./docs/ROADMAP.md).
 
 ## Documentação
 
