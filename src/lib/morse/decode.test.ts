@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { CHARACTERS } from './alphabet';
-import { decodeThresholds, decodeTimeline, patternToText, UNKNOWN_CHAR } from './decode';
+import { decodeThresholds, decodeTimeline, estimateThresholds, patternToText, UNKNOWN_CHAR } from './decode';
 import { encodeText, textToPattern, type TimelineEvent } from './encode';
 import { DEFAULT_SPEED, type SpeedSettings } from './timing';
 
@@ -192,7 +192,78 @@ describe('decodeTimeline', () => {
 		expect(decoded[0]).toMatchObject({ char: UNKNOWN_CHAR, pattern: '.......' });
 	});
 
-	it('throws for adaptive decoding, which is not implemented yet', () => {
-		expect(() => decodeTimeline([], { adaptive: true })).toThrow();
+	it('decodes adaptively from a fist that never matches DEFAULT_SPEED', () => {
+		// A fist keying a whole word (with word gaps) at a made-up, nonstandard
+		// speed: adaptive mode has to recover it purely from the timing, with
+		// no `speed` passed in at all.
+		const oddSpeed: SpeedSettings = { charWpm: 27, effectiveWpm: 27 };
+		const timeline = encodeText('HI OM', oddSpeed);
+		const decoded = decodeTimeline(timeline.events, { adaptive: true });
+		expect(decoded.map((d) => d.char).join('')).toBe('HI OM');
+	});
+
+	it('adaptive mode ignores a `speed` passed alongside it', () => {
+		const oddSpeed: SpeedSettings = { charWpm: 35, effectiveWpm: 35 };
+		const timeline = encodeText('SOS', oddSpeed);
+		const decoded = decodeTimeline(timeline.events, { adaptive: true, speed: DEFAULT_SPEED });
+		expect(decoded.map((d) => d.char).join('')).toBe('SOS');
+	});
+
+	it('falls back to DEFAULT_SPEED thresholds with fewer than two elements to cluster', () => {
+		const events: TimelineEvent[] = [{ on: true, startMs: 0, durMs: 60 }];
+		const decoded = decodeTimeline(events, { adaptive: true });
+		expect(decoded[0].char).toBe('E');
+	});
+});
+
+describe('estimateThresholds', () => {
+	it('separates dits from dahs by their own clustered midpoint, not a fixed speed', () => {
+		const events: TimelineEvent[] = [
+			{ on: true, startMs: 0, durMs: 50 },
+			{ on: false, startMs: 50, durMs: 50 },
+			{ on: true, startMs: 100, durMs: 55 },
+			{ on: false, startMs: 155, durMs: 50 },
+			{ on: true, startMs: 205, durMs: 150 },
+			{ on: false, startMs: 355, durMs: 50 },
+			{ on: true, startMs: 405, durMs: 160 }
+		];
+		const t = estimateThresholds(events);
+		// centroids land near 52.5 (dits) and 155 (dahs); midpoint ~103.75.
+		expect(t.ditDahMs).toBeGreaterThan(52.5);
+		expect(t.ditDahMs).toBeLessThan(160);
+	});
+
+	it('falls back to unit-derived 3u/7u gap ratios without enough distinct gap data', () => {
+		// Every gap is exactly the same 60ms element gap: no char/word gap has
+		// happened yet, so clustering that into 3 buckets would be fiction.
+		const events: TimelineEvent[] = [
+			{ on: true, startMs: 0, durMs: 60 },
+			{ on: false, startMs: 60, durMs: 60 },
+			{ on: true, startMs: 120, durMs: 60 }
+		];
+		const t = estimateThresholds(events);
+		const bySpeed = decodeThresholds(SPEED); // unit 60ms, same as the elements above
+		expect(t.elementCharMs).toBeCloseTo(bySpeed.elementCharMs, 0);
+		expect(t.charWordMs).toBeCloseTo(bySpeed.charWordMs, 0);
+	});
+
+	it('discards zero-duration events instead of letting them skew the estimate', () => {
+		const events: TimelineEvent[] = [
+			{ on: true, startMs: 0, durMs: 0 }, // keyboard bounce
+			{ on: true, startMs: 0, durMs: 60 },
+			{ on: false, startMs: 60, durMs: 0 },
+			{ on: false, startMs: 60, durMs: 60 },
+			{ on: true, startMs: 120, durMs: 180 }
+		];
+		const t = estimateThresholds(events);
+		expect(Number.isFinite(t.ditDahMs)).toBe(true);
+		expect(t.ditDahMs).toBeGreaterThan(0);
+	});
+
+	it('falls back to DEFAULT_SPEED thresholds with fewer than two elements', () => {
+		expect(estimateThresholds([])).toEqual(decodeThresholds(DEFAULT_SPEED));
+		expect(estimateThresholds([{ on: true, startMs: 0, durMs: 60 }])).toEqual(
+			decodeThresholds(DEFAULT_SPEED)
+		);
 	});
 });

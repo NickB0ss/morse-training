@@ -11,7 +11,7 @@
 
 import { charOf } from './alphabet';
 import type { TimelineEvent } from './encode';
-import { DEFAULT_SPEED, durationsFor, type SpeedSettings } from './timing';
+import { clampSpeed, DEFAULT_SPEED, durationsFor, wpmFromUnitMs, type SpeedSettings } from './timing';
 
 /** Stands in for a group of elements that is not in the table. */
 export const UNKNOWN_CHAR = '?';
@@ -96,10 +96,97 @@ function classifyElement(durMs: number, thresholds: DecodeThresholds): '.' | '-'
 }
 
 export interface DecodeOptions {
-	/** Fixed speed to decode against. Defaults to {@link DEFAULT_SPEED}. */
+	/** Fixed speed to decode against. Ignored when `adaptive` is true. Defaults to {@link DEFAULT_SPEED}. */
 	speed?: SpeedSettings;
-	/** Not implemented yet — arrives in ROADMAP fase 5. */
+	/**
+	 * Estimate thresholds from the fist itself (`estimateThresholds`) instead
+	 * of a fixed speed — for a live decode where the operator's actual WPM
+	 * isn't known up front, or drifts across the message.
+	 */
 	adaptive?: boolean;
+}
+
+/** 1D Lloyd's-algorithm k-means. Centroids come back sorted ascending. */
+function kmeans1D(values: readonly number[], k: number, iterations = 25): number[] {
+	const unique = [...new Set(values)].sort((a, b) => a - b);
+	if (unique.length === 0) return [];
+	if (unique.length <= k) return unique;
+
+	let centroids = Array.from(
+		{ length: k },
+		(_, i) => unique[Math.floor((i * (unique.length - 1)) / (k - 1))]
+	);
+
+	for (let iter = 0; iter < iterations; iter++) {
+		const sums = new Array<number>(k).fill(0);
+		const counts = new Array<number>(k).fill(0);
+		for (const v of values) {
+			let bestI = 0;
+			let bestDist = Infinity;
+			for (let i = 0; i < k; i++) {
+				const d = Math.abs(v - centroids[i]);
+				if (d < bestDist) {
+					bestDist = d;
+					bestI = i;
+				}
+			}
+			sums[bestI] += v;
+			counts[bestI] += 1;
+		}
+		const next = centroids.map((c, i) => (counts[i] === 0 ? c : sums[i] / counts[i]));
+		if (next.every((c, i) => c === centroids[i])) {
+			centroids = next;
+			break;
+		}
+		centroids = next;
+	}
+	return centroids.sort((a, b) => a - b);
+}
+
+/**
+ * Derives {@link DecodeThresholds} straight from a fist's own timing instead
+ * of an assumed speed: k=2 1D k-means over the "on" (element) durations
+ * separates dits from dahs, and the midpoint between those two cluster
+ * centers becomes `ditDahMs` — no `SpeedSettings` involved at all for that
+ * threshold.
+ *
+ * Gaps get the same treatment (k=3, for element/char/word) *only* when
+ * there's enough distinct gap data to trust — fewer than 3 distinct
+ * durations means the message hasn't produced a char gap, a word gap, or
+ * both yet, and clustering noise into 3 buckets would invent structure that
+ * isn't there. In that case, `elementCharMs`/`charWordMs` fall back to the
+ * standard 3u/7u ratios (no Farnsworth assumed) derived from the dit
+ * cluster's center via `wpmFromUnitMs` + `durationsFor`, the same round-trip
+ * `analysis.ts` uses to turn a measured unit back into thresholds — never a
+ * hardcoded `3 * unitMs`.
+ *
+ * Durations of 0 (keyboard bounce, a duplicate timestamp) are dropped before
+ * clustering, same reasoning as `analysis.ts`'s guard on `wpmFromUnitMs`.
+ */
+export function estimateThresholds(events: readonly TimelineEvent[]): DecodeThresholds {
+	const onDurations = events.filter((e) => e.on && e.durMs > 0).map((e) => e.durMs);
+	const offDurations = events.filter((e) => !e.on && e.durMs > 0).map((e) => e.durMs);
+
+	if (onDurations.length < 2) return decodeThresholds(DEFAULT_SPEED);
+
+	const [ditCentroid, dahCentroid] = kmeans1D(onDurations, 2);
+	const ditDahMs = dahCentroid === undefined ? decodeThresholds(DEFAULT_SPEED).ditDahMs : (ditCentroid + dahCentroid) / 2;
+	const unitMs = ditCentroid;
+
+	let elementCharMs: number;
+	let charWordMs: number;
+	if (new Set(offDurations).size >= 3) {
+		const [g1, g2, g3] = kmeans1D(offDurations, 3);
+		elementCharMs = (g1 + g2) / 2;
+		charWordMs = (g2 + g3) / 2;
+	} else {
+		const wpm = wpmFromUnitMs(unitMs);
+		const fallback = decodeThresholds(clampSpeed({ charWpm: wpm, effectiveWpm: wpm }));
+		elementCharMs = fallback.elementCharMs;
+		charWordMs = fallback.charWordMs;
+	}
+
+	return { ditDahMs, elementCharMs, charWordMs };
 }
 
 export interface DecodedChar {
@@ -138,10 +225,9 @@ export function decodeTimeline(
 	events: readonly TimelineEvent[],
 	opts: DecodeOptions = {}
 ): DecodedChar[] {
-	if (opts.adaptive) {
-		throw new Error('adaptive decoding is not implemented yet (see docs/ROADMAP.md fase 5)');
-	}
-	const thresholds = decodeThresholds(opts.speed ?? DEFAULT_SPEED);
+	const thresholds = opts.adaptive
+		? estimateThresholds(events)
+		: decodeThresholds(opts.speed ?? DEFAULT_SPEED);
 
 	const decoded: DecodedChar[] = [];
 	let pattern = '';

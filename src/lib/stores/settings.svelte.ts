@@ -4,7 +4,9 @@
  * `platform/storage/settings`'s job, this just holds state and delegates.
  */
 
+import type { KeyerMode } from '../morse/keyer';
 import { clampSpeed, type SpeedSettings } from '../morse/timing';
+import type { KeyBinding } from '../platform/input/keyboard';
 import {
 	loadSettings,
 	saveSettings,
@@ -18,6 +20,8 @@ class SettingsStore {
 	#speed = $state<SpeedSettings>(initial.speed);
 	#frequencyHz = $state<number>(initial.frequencyHz);
 	#volume = $state<number>(initial.volume);
+	#keyerMode = $state<KeyerMode>(initial.keyerMode);
+	#keyBinding = $state<KeyBinding>(initial.keyBinding);
 
 	get speed(): SpeedSettings {
 		return this.#speed;
@@ -29,6 +33,14 @@ class SettingsStore {
 
 	get volume(): number {
 		return this.#volume;
+	}
+
+	get keyerMode(): KeyerMode {
+		return this.#keyerMode;
+	}
+
+	get keyBinding(): KeyBinding {
+		return this.#keyBinding;
 	}
 
 	setSpeed(speed: SpeedSettings): void {
@@ -46,8 +58,24 @@ class SettingsStore {
 		this.#persist();
 	}
 
+	setKeyerMode(mode: KeyerMode): void {
+		this.#keyerMode = mode;
+		this.#persist();
+	}
+
+	setKeyBinding(binding: KeyBinding): void {
+		this.#keyBinding = binding;
+		this.#persist();
+	}
+
 	#persist(): void {
-		saveSettings({ speed: this.#speed, frequencyHz: this.#frequencyHz, volume: this.#volume });
+		saveSettings({
+			speed: this.#speed,
+			frequencyHz: this.#frequencyHz,
+			volume: this.#volume,
+			keyerMode: this.#keyerMode,
+			keyBinding: this.#keyBinding
+		});
 	}
 }
 

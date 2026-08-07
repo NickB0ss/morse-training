@@ -228,18 +228,62 @@ Notas de implementação que valem para a próxima fase:
 
 ---
 
-## Fase 5 — Conteúdo avançado e refinamentos ⬜
+## Fase 5 — Conteúdo avançado e refinamentos ✅
 
-- [ ] `content.ts` — `commonWords`, `callsigns`, `qsoScript` — RF-3.1 (completo)
-- [ ] `/copy` no modo ao vivo, sem pausa — RF-3.2
-- [ ] Decodificação adaptativa (k-means 1D para estimar a unidade)
-- [ ] Keyer iâmbico modos A e B, com memória de pá — RF-4.2
-- [ ] Remapeamento de teclas e escolha de modo iâmbico — RF-7.3, 7.4
-- [ ] Códigos Q e abreviações em `/reference` — RF-6.3
-- [ ] Testes: A e B divergem exatamente no elemento extra do squeeze
+- [x] `content.ts` — `commonWords`, `callsigns`, `qsoScript` — RF-3.1 (completo)
+- [x] `/copy` no modo ao vivo, sem pausa — RF-3.2
+- [x] Decodificação adaptativa (k-means 1D para estimar a unidade)
+- [x] Keyer iâmbico modos A e B, com memória de pá — RF-4.2
+- [x] Remapeamento de teclas e escolha de modo iâmbico — RF-7.3, 7.4
+- [x] Códigos Q e abreviações em `/reference` — RF-6.3
+- [x] Testes: A e B divergem exatamente no elemento extra do squeeze
 
 **Critérios de saída:** QSO simulado copiável de ponta a ponta; keyer iâmbico
 gera elementos no timing correto e A/B se comportam conforme a especificação.
+— **atingidos** (`keyer.test.ts` cobre straight, iâmbico A e B, incluindo a
+divergência exata do squeeze; verificado manualmente no navegador com
+Playwright: segurar a pá de dit padrão em `/send` decodifica como uma
+sequência de dits, `/copy` com fonte "Palavras comuns" corretamente recusa
+gerar conteúdo fora do conjunto Koch ativo em vez de forçar algo, `/reference`
+acha "QTH" pela busca).
+
+Notas de implementação que valem para a próxima fase:
+
+- `Keyer` ganhou um segundo modo de operação inteiramente dirigido a relógio
+  (`iambic-a`/`iambic-b`), ao lado do straight key dirigido pela tecla. As
+  duas famílias de método (`down`/`up` vs. `paddleDown`/`paddleUp`) são
+  mutuamente exclusivas por construção — chamar a errada lança. A diferença
+  A/B inteira se resume a uma linha em `decideNext()`: mode B ainda honra um
+  toque na pá oposta lembrado (`latched`) mesmo com as duas pás já soltas;
+  mode A não. Timing do iâmbico é agendado (cada elemento calcula seu próprio
+  fim exato na hora em que começa, via `durationsFor`), não amarrado à
+  cadência de `tick()` — importante porque `KeyInput` chama `tick()` a partir
+  de `requestAnimationFrame`, que não é um relógio confiável para duração de
+  elemento.
+- `decodeTimeline({ adaptive: true })` ignora `speed` e estima os limiares do
+  próprio timing via `estimateThresholds` (k-means 1D, k=2 nos elementos para
+  separar dit de dah). Os gaps só entram em k=3 quando há pelo menos 3
+  durações distintas de silêncio; do contrário caem no fallback de 3u/7u
+  derivado do centro do cluster de dit — clusterizar 1 ou 2 valores repetidos
+  em 3 baldes inventaria estrutura que a mensagem ainda não produziu.
+- `/copy` trocou o seletor manual "Letras / Números / Letras e números" (um
+  resquício da fase 1, antes de existir progresso Koch) por
+  `progressStore.activeChars` — RF-3.1 pede "do conjunto dominado"
+  especificamente, e agora que a fase 4 deu ao projeto uma noção real de
+  conjunto dominado, manter os dois desalinhados não fazia sentido. Efeito
+  colateral aceito e documentado na própria UI: um aprendiz com poucos
+  caracteres ativos recebe `''` das fontes de palavras/indicativos/QSO — ver
+  a nota em `content.ts` sobre isso ser intencional.
+- `KeyInput.svelte` não ganhou um `setMode()` reativo — `Keyer` também não
+  tem um, de propósito (straight e iâmbico decidem duração a partir de fontes
+  fisicamente diferentes; não existe uma forma sensata de converter uma
+  instância em voo). `/send` força remontagem com `{#key settings.keyerMode}`
+  quando o usuário troca de tipo de chave em `/settings` em vez disso.
+- O remapeamento de teclas em `/settings` escuta o próximo `keydown` global
+  (`svelte:window`) enquanto um campo está "ouvindo" e grava `event.code` — a
+  mesma fonte de verdade que `platform/input/keyboard.ts` já usa para casar
+  tecla física com `KeyName`, então uma tecla remapeada funciona sem
+  `KeyInput` saber que algo mudou.
 
 ---
 

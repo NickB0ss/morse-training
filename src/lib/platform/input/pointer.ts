@@ -1,12 +1,16 @@
 /**
- * Straight key input from mouse or touch, for keying on mobile where there is
- * no keyboard (RF-4.6). Same `KeySource` contract as
+ * Single-surface pointer/touch input from mouse or touch, for keying on
+ * mobile where there is no keyboard (RF-4.6). Same `KeySource` contract as
  * `platform/input/keyboard.ts` — the keyer downstream does not know or care
  * which one produced the `down`/`up`.
  *
- * A pointer surface only offers one key: `'straight'`. Paddle input needs two
- * independent contact points, which is a touch-target design problem left for
- * when the iambic keyer lands (ROADMAP fase 5).
+ * A single {@link createPointerSource} only ever reports `'straight'`,
+ * regardless of what a caller wires it up to mean — two independent contact
+ * points for a paddle didn't need a *second* key name here, just a second
+ * *instance*: `KeyInput.svelte` renders two touch zones in iambic mode and
+ * attaches one `createPointerSource()` to each, translating each instance's
+ * `'straight'` callback into `paddleDown('dit', …)`/`paddleDown('dah', …)`
+ * itself. This module stays mode-agnostic on purpose.
  */
 
 import type { KeyName, KeySource } from './keyboard';

@@ -2,7 +2,8 @@
 	import MorsePattern from '$lib/components/MorsePattern.svelte';
 	import { CHARACTERS, type CharacterKind, type MorseCharacter } from '$lib/morse/alphabet';
 	import { normalizePattern } from '$lib/morse/decode';
-	import { encodeChar } from '$lib/morse/encode';
+	import { encodeChar, encodeText, textToPattern } from '$lib/morse/encode';
+	import { ABBREVIATIONS, Q_CODES, type QCode } from '$lib/morse/qcodes';
 	import { resumeAudio } from '$lib/platform/audio/context';
 	import { TimelinePlayer } from '$lib/platform/audio/player';
 	import { settings } from '$lib/stores/settings.svelte';
@@ -18,6 +19,16 @@
 			volume: settings.volume
 		});
 		if (playing === char) playing = null;
+	}
+
+	async function playWord(code: string) {
+		await resumeAudio();
+		playing = code;
+		await player.play(encodeText(code, settings.speed), {
+			frequencyHz: settings.frequencyHz,
+			volume: settings.volume
+		});
+		if (playing === code) playing = null;
 	}
 
 	const GROUPS: { kind: CharacterKind; title: string; note?: string }[] = [
@@ -58,6 +69,13 @@
 			items: results.filter((c) => c.kind === group.kind)
 		})).filter((group) => group.items.length > 0)
 	);
+
+	function matchesQCode(q: QCode): boolean {
+		if (term === '') return true;
+		return fold(q.code).includes(term) || fold(q.meaning).includes(term);
+	}
+	const qResults = $derived(Q_CODES.filter(matchesQCode));
+	const abbrResults = $derived(ABBREVIATIONS.filter(matchesQCode));
 </script>
 
 <svelte:head><title>Referência · Morse Training</title></svelte:head>
@@ -97,11 +115,13 @@
 	<p class="mt-2 text-xs text-slate-500" role="status">
 		{#if term === ''}
 			{CHARACTERS.length} caracteres na tabela. Clique em um para ouvir o som.
-		{:else if results.length === 0}
+		{:else if results.length + qResults.length + abbrResults.length === 0}
 			Nada encontrado para "{query.trim()}".
 		{:else}
-			{results.length}
-			{results.length === 1 ? 'resultado' : 'resultados'}{patternTerm !== ''
+			{results.length + qResults.length + abbrResults.length}
+			{results.length + qResults.length + abbrResults.length === 1
+				? 'resultado'
+				: 'resultados'}{patternTerm !== ''
 				? ` para padrões começando em ${patternTerm}`
 				: ''}.
 		{/if}
@@ -142,4 +162,39 @@
 			{/each}
 		</ul>
 	</section>
+{/each}
+
+{#each [{ title: 'Códigos Q', items: qResults }, { title: 'Abreviações', items: abbrResults }] as group (group.title)}
+	{#if group.items.length > 0}
+		<section class="mt-10">
+			<h2 class="text-sm font-medium tracking-wider text-slate-400 uppercase">{group.title}</h2>
+			<p class="mt-1 text-sm text-slate-500">
+				Não são caracteres individuais — palavras enviadas por extenso, comuns em um QSO real
+				(RF-6.3).
+			</p>
+			<ul class="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+				{#each group.items as item (item.code)}
+					<li>
+						<button
+							type="button"
+							onclick={() => playWord(item.code)}
+							aria-label="Tocar {item.code}: {item.meaning}"
+							class="flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors {playing ===
+							item.code
+								? 'border-amber-400/60 bg-amber-500/10'
+								: 'border-slate-800 bg-slate-900/50 hover:border-slate-700 hover:bg-slate-900'}"
+						>
+							<div class="min-w-0">
+								<span class="font-mono text-lg font-semibold text-slate-100">{item.code}</span>
+								<span class="block truncate text-xs text-slate-500">{item.meaning}</span>
+							</div>
+							<span class="shrink-0 font-mono text-xs tracking-wider text-slate-400"
+								>{textToPattern(item.code)}</span
+							>
+						</button>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
 {/each}

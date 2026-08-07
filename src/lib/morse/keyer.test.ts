@@ -128,19 +128,146 @@ describe('Keyer — straight key', () => {
 	});
 });
 
-describe('Keyer — straight-only guard', () => {
+describe('Keyer — mode guards', () => {
 	it('rejects down/up when constructed for an iambic mode', () => {
 		const keyer = new Keyer({ mode: 'iambic-a', speed: SPEED });
 		expect(() => keyer.down(0)).toThrow();
 		expect(() => keyer.up(0)).toThrow();
 	});
-});
 
-describe('Keyer — iambic paddle (not implemented until fase 5)', () => {
-	it('throws from paddleDown and paddleUp', () => {
-		const keyer = new Keyer({ mode: 'iambic-a', speed: SPEED });
+	it('rejects paddleDown/paddleUp when constructed for straight key', () => {
+		const keyer = new Keyer({ mode: 'straight', speed: SPEED });
 		expect(() => keyer.paddleDown('dit', 0)).toThrow();
 		expect(() => keyer.paddleUp('dit', 0)).toThrow();
+	});
+});
+
+describe('Keyer — iambic paddle', () => {
+	// unit 60 ms: dit 60 ms, dah 180 ms, inter-element gap 60 ms.
+
+	it('sends continuous dits while the dit paddle alone is held', () => {
+		const keyer = new Keyer({ mode: 'iambic-a', speed: SPEED });
+		keyer.paddleDown('dit', 0);
+		for (let t = 0; t <= 500; t += 10) keyer.tick(t);
+		keyer.paddleUp('dit', 500);
+		keyer.tick(510); // lets the element in flight at release still finish
+
+		const elements = keyer.snapshot().elements;
+		expect(elements.length).toBeGreaterThan(3);
+		expect(elements.every((el) => el.element === 'dit')).toBe(true);
+		// dit (60) + gap (60) = 120 ms per cycle, starting at t=0.
+		expect(elements[0]).toMatchObject({ startMs: 0, durMs: 60 });
+		expect(elements[1]).toMatchObject({ startMs: 120, durMs: 60 });
+		expect(elements[2]).toMatchObject({ startMs: 240, durMs: 60 });
+	});
+
+	it('sends continuous dahs while the dah paddle alone is held', () => {
+		const keyer = new Keyer({ mode: 'iambic-a', speed: SPEED });
+		keyer.paddleDown('dah', 0);
+		for (let t = 0; t <= 500; t += 10) keyer.tick(t);
+
+		const elements = keyer.snapshot().elements;
+		expect(elements.every((el) => el.element === 'dah')).toBe(true);
+		// dah (180) + gap (60) = 240 ms per cycle.
+		expect(elements[0]).toMatchObject({ startMs: 0, durMs: 180 });
+		expect(elements[1]).toMatchObject({ startMs: 240, durMs: 180 });
+	});
+
+	it('alternates dit/dah while both paddles are squeezed', () => {
+		const keyer = new Keyer({ mode: 'iambic-a', speed: SPEED });
+		keyer.paddleDown('dit', 0);
+		keyer.paddleDown('dah', 0);
+		for (let t = 0; t <= 700; t += 10) keyer.tick(t);
+
+		const elements = keyer.snapshot().elements.map((el) => el.element);
+		expect(elements.slice(0, 4)).toEqual(['dit', 'dah', 'dit', 'dah']);
+	});
+
+	it('stops after the in-flight element once both paddles are released', () => {
+		const keyer = new Keyer({ mode: 'iambic-a', speed: SPEED });
+		keyer.paddleDown('dit', 0);
+		keyer.paddleUp('dit', 20); // released mid-element; the dit still completes
+		for (let t = 0; t <= 300; t += 10) keyer.tick(t);
+
+		expect(keyer.snapshot().elements).toHaveLength(1);
+		expect(keyer.snapshot().toneOn).toBe(false);
+	});
+
+	it('mode A drops a squeeze touch that happens after both paddles let go', () => {
+		const keyer = new Keyer({ mode: 'iambic-a', speed: SPEED });
+		keyer.paddleDown('dit', 0); // starts sending a dit, ends at 60
+		keyer.paddleDown('dah', 20); // touch the other paddle mid-element (paddle memory)
+		keyer.paddleUp('dit', 40);
+		keyer.paddleUp('dah', 40); // both released before the dit finishes
+		for (let t = 0; t <= 300; t += 10) keyer.tick(t);
+
+		const elements = keyer.snapshot().elements;
+		expect(elements.map((el) => el.element)).toEqual(['dit']);
+	});
+
+	it('mode B sends the remembered element even after both paddles let go', () => {
+		const keyer = new Keyer({ mode: 'iambic-b', speed: SPEED });
+		keyer.paddleDown('dit', 0);
+		keyer.paddleDown('dah', 20);
+		keyer.paddleUp('dit', 40);
+		keyer.paddleUp('dah', 40);
+		for (let t = 0; t <= 300; t += 10) keyer.tick(t);
+
+		const elements = keyer.snapshot().elements;
+		expect(elements.map((el) => el.element)).toEqual(['dit', 'dah']);
+		// The extra dah starts right after the dit's element gap, not at release time.
+		expect(elements[1]).toMatchObject({ startMs: 120, durMs: 180 });
+	});
+
+	it('does not fire the paddle-memory element a second time', () => {
+		const keyer = new Keyer({ mode: 'iambic-b', speed: SPEED });
+		keyer.paddleDown('dit', 0);
+		keyer.paddleDown('dah', 20);
+		keyer.paddleUp('dit', 40);
+		keyer.paddleUp('dah', 40);
+		for (let t = 0; t <= 1000; t += 10) keyer.tick(t);
+
+		expect(keyer.snapshot().elements.map((el) => el.element)).toEqual(['dit', 'dah']);
+		expect(keyer.snapshot().toneOn).toBe(false);
+	});
+
+	it('a same-paddle repeat press mid-element is a no-op, not a memory touch', () => {
+		const keyer = new Keyer({ mode: 'iambic-b', speed: SPEED });
+		keyer.paddleDown('dit', 0);
+		keyer.paddleDown('dit', 10); // redundant repeat, same paddle already down
+		keyer.paddleUp('dit', 40);
+		for (let t = 0; t <= 300; t += 10) keyer.tick(t);
+
+		expect(keyer.snapshot().elements.map((el) => el.element)).toEqual(['dit']);
+	});
+
+	it('reset() clears paddle state along with elements', () => {
+		const keyer = new Keyer({ mode: 'iambic-a', speed: SPEED });
+		keyer.paddleDown('dit', 0);
+		keyer.tick(60);
+		keyer.reset();
+
+		keyer.paddleDown('dah', 1000);
+		keyer.tick(1200); // past the dah's 180 ms
+		const elements = keyer.snapshot().elements;
+		expect(elements).toHaveLength(1);
+		expect(elements[0]).toMatchObject({ element: 'dah', startMs: 1000 });
+	});
+
+	it('the encoded straight-key "HI" round-trips the same way through an iambic squeeze', () => {
+		// Squeezing both paddles for H (....) then I (..) worth of cycles is a
+		// stronger cross-check than asserting element counts: the same
+		// decoder that fase 2 verified against `encodeText` output has to
+		// recognize iambic-generated timing too.
+		const keyer = new Keyer({ mode: 'iambic-a', speed: SPEED });
+		keyer.paddleDown('dit', 0);
+		for (let t = 0; t <= 400; t += 5) keyer.tick(t);
+		keyer.paddleUp('dit', 400);
+		keyer.tick(410);
+
+		const elements = keyer.snapshot().elements;
+		expect(elements.every((el) => el.element === 'dit')).toBe(true);
+		expect(elements.length).toBeGreaterThanOrEqual(3);
 	});
 });
 

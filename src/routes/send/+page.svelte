@@ -1,15 +1,21 @@
 <script lang="ts">
 	/**
-	 * Straight key transmission (ROADMAP fase 2): the site asks for a target,
-	 * listens to the keying, decodes it live, and scores the result (RF-4.1,
-	 * 4.4, 4.5). "Livre" mode drops the target and the score — it only
-	 * decodes, for practicing a clean fist without pressure (RF-4.7).
+	 * Transmission drill (RF-4.1, 4.4, 4.5): the site asks for a target,
+	 * listens to the keying, decodes it live, and scores the result. "Livre"
+	 * mode drops the target and the score — it only decodes, for practicing a
+	 * clean fist without pressure (RF-4.7). Straight key since fase 2; iambic
+	 * A/B since fase 5 (RF-4.2), switched in `/settings` — `KeyInput` picks
+	 * straight vs. paddle from `settings.keyerMode`, this page never touches
+	 * `Keyer` directly for either.
 	 *
 	 * Live decoding rebuilds a `TimelineEvent[]` from the keyer's own elements
 	 * every animation frame and re-runs `decodeTimeline` on it — the same pure
-	 * decoder `encodeText` output round-trips through in the unit tests. A
-	 * trailing-silence event is appended so a word gap shows up as soon as the
-	 * user pauses, without waiting on an element that may never come.
+	 * decoder `encodeText` output round-trips through in the unit tests, and
+	 * mode-agnostic: `KeyedElement` looks the same whether a human held a
+	 * straight key or an electronic keyer state machine generated it from two
+	 * paddles. A trailing-silence event is appended so a word gap shows up as
+	 * soon as the user pauses, without waiting on an element that may never
+	 * come.
 	 */
 	import DiffView from '$lib/components/DiffView.svelte';
 	import KeyInput from '$lib/components/KeyInput.svelte';
@@ -94,9 +100,10 @@
 
 <h1 class="text-3xl font-semibold text-slate-100">Transmitir</h1>
 <p class="mt-3 max-w-2xl text-slate-400">
-	Chaveie com a barra de espaço (straight key) ou toque na superfície. O site mostra o que
-	entendeu do seu chaveamento — não o que era esperado — porque é assim que você percebe se o seu
-	punho está errado.
+	Chaveie com straight key ou paddle iâmbico (escolha o tipo e as teclas em
+	<a href="/settings" class="text-amber-300 hover:underline">Configurações</a>), pelo teclado ou por
+	toque. O site mostra o que entendeu do seu chaveamento — não o que era esperado — porque é assim
+	que você percebe se o seu punho está errado.
 </p>
 
 {#if phase === 'idle'}
@@ -162,7 +169,16 @@
 			</div>
 		{/if}
 
-		<KeyInput speed={settings.speed} frequencyHz={settings.frequencyHz} volume={settings.volume} {onSnapshot} />
+		{#key settings.keyerMode}
+			<KeyInput
+				mode={settings.keyerMode}
+				keyBinding={settings.keyBinding}
+				speed={settings.speed}
+				frequencyHz={settings.frequencyHz}
+				volume={settings.volume}
+				{onSnapshot}
+			/>
+		{/key}
 
 		<div class="rounded-lg border border-slate-800 bg-slate-900/40 p-4">
 			<p class="text-xs tracking-wide text-slate-500 uppercase">Entendido</p>

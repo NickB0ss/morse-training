@@ -153,11 +153,19 @@ patternToText(pattern: string): string;
 normalizePattern(pattern: string): string;   // aceita '·' e '—' como . e -
 const UNKNOWN_CHAR = '?';                    // grupo que não existe na tabela
 
-// ✅ Tolerante: durações reais medidas -> texto reconhecido (limiar fixo)
+// ✅ Tolerante: durações reais medidas -> texto reconhecido (limiar fixo, ou
+// estimado do próprio punho com `adaptive`)
 interface DecodeOptions {
-  speed?: SpeedSettings;   // ausente = DEFAULT_SPEED
-  adaptive?: boolean;      // ⬜ lança erro — chega na fase 5
+  speed?: SpeedSettings;   // ausente = DEFAULT_SPEED; ignorado se adaptive
+  adaptive?: boolean;      // ✅ fase 5 — ver estimateThresholds abaixo
 }
+
+// ✅ fase 5, não estava no esboço original: k-means 1D (k=2) sobre as
+// durações "on" separa dit de dah sem depender de SpeedSettings nenhum;
+// os gaps só entram em k=3 quando há pelo menos 3 durações distintas — do
+// contrário caem no fallback de 3u/7u derivado do centro do cluster de dit
+// via wpmFromUnitMs, a mesma conta que analysis.ts já fazia.
+estimateThresholds(events: readonly TimelineEvent[]): DecodeThresholds;
 
 interface DecodedChar {
   char: string;            // '?' quando o padrão não existe na tabela
@@ -196,16 +204,18 @@ recuperável: `.-.-.` sempre volta como `+`, nunca como `<AR>`.
 
 ---
 
-### 🚧 `keyer.ts` — Máquina de estado do chaveamento
+### ✅ `keyer.ts` — Máquina de estado do chaveamento
 
 O módulo mais sensível do projeto. Recebe eventos de tecla com timestamp e
-produz elementos. **Não** conhece teclado, áudio ou DOM — recebe `down/up` e um
-tempo, e devolve o que deve soar.
+produz elementos. **Não** conhece teclado, áudio ou DOM — recebe `down/up` (ou
+`paddleDown/paddleUp`) e um tempo, e devolve o que deve soar.
 
-Fase 2 implementa só o straight key. `paddleDown`/`paddleUp` existem para o
-contrato abaixo tipar, mas lançam — squeeze keying e memória de pá são sutis o
-bastante para merecer uma passagem própria com testes próprios (fase 5), não
-uma versão pela metade encaixada aqui.
+Fase 2 implementou só o straight key; iâmbico (modos A e B) chegou na fase 5.
+As duas famílias de método são mutuamente exclusivas por construção —
+`down`/`up` lançam num keyer iâmbico, `paddleDown`/`paddleUp` lançam num
+straight — porque o straight key decide a duração pelo próprio operador,
+enquanto o iâmbico é o keyer quem gera os elementos no relógio; misturar as
+duas APIs na mesma instância não faz sentido físico.
 
 ```ts
 type KeyerMode = 'straight' | 'iambic-a' | 'iambic-b';
@@ -233,14 +243,16 @@ class Keyer {
   down(timeMs: number): void;
   up(timeMs: number): void;
 
-  // ⬜ iambic — lança 'not implemented yet' até a fase 5
+  // ✅ iambic (fase 5)
   paddleDown(paddle: Paddle, timeMs: number): void;
   paddleUp(paddle: Paddle, timeMs: number): void;
 
   /** Avança o tempo interno. No straight key, só limpa `currentPattern` quando
    *  o silêncio à direita cruza o limiar de gap de caractere — o elemento em
-   *  si já foi reportado via onElement. Obrigatório no modo iâmbico (fase 5),
-   *  onde os elementos são gerados pelo relógio e não pela tecla. */
+   *  si já foi reportado via onElement. No modo iâmbico faz o trabalho de
+   *  verdade: dispara qualquer fronteira de elemento/gap que `timeMs` já
+   *  alcançou (em loop — mais de uma fronteira pode ter passado desde a
+   *  última chamada). */
   tick(timeMs: number): void;
 
   snapshot(): KeyerSnapshot;
@@ -262,9 +274,25 @@ reaproveita de `decode.ts` (mesma camada 0, sem ciclo: `keyer` importa de
 `decode`, nunca o contrário).
 
 O modo iâmbico exige memória de pá (*paddle memory*): no modo B, um toque na pá
-oposta durante um elemento é lembrado e emitido depois. Modo A não emite esse
-elemento extra. Essa é exatamente a diferença entre A e B, e cada um precisa de
-teste próprio.
+oposta durante um elemento (ou durante o gap seguinte) é lembrado mesmo que
+ambas as pás já estejam soltas quando o elemento em curso terminar. Modo A
+não emite esse elemento extra. Essa é exatamente a diferença entre A e B, e
+tem teste próprio (`keyer.test.ts`, "mode A drops..." / "mode B sends...").
+
+Toda a temporização do iâmbico é agendada, não guiada pela cadência de
+`tick()`: `paddleDown`/o fim de um elemento calculam de antemão exatamente
+quando o elemento atual termina e o gap seguinte termina, a partir de
+`durationsFor(speed)`; `tick(timeMs)` só verifica se essas fronteiras já
+decididas foram cruzadas. Isso mantém a duração de cada dit/dah exata mesmo
+chamando `tick()` em intervalos irregulares (`requestAnimationFrame`, por
+exemplo) — a alternativa (medir a partir de quando `tick()` foi chamado)
+deixaria a duração real do elemento depender de quão frequentemente a UI
+redesenha.
+
+Squeeze (as duas pás pressionadas) alterna a partir do último elemento
+enviado (`lastElementType`); um squeeze "do zero", sem elemento anterior,
+começa em dit — escolha arbitrária mas documentada, não um comportamento
+observado de hardware real específico.
 
 ---
 
@@ -313,10 +341,13 @@ amostra, em vez de contar a ausência como penalidade zero.
 
 ---
 
-### 🚧 `content.ts` — Geradores de conteúdo
+### ✅ `content.ts` — Geradores de conteúdo
 
-`randomChars` e `randomGroups` estão prontos, com PRNG próprio (mulberry32).
-`commonWords`, `callsigns` e `qsoScript` chegam na fase 5.
+`randomChars` e `randomGroups` prontos desde a fase 1, com PRNG próprio
+(mulberry32). `commonWords`, `callsigns` e `qsoScript` chegaram na fase 5 —
+todos descartam palavra inteira (nunca caractere isolado) que não caiba no
+charset, então um aprendiz com poucos caracteres liberados recebe `''` da
+maioria: é conteúdo avançado por design, não um degrade parcial.
 
 ```ts
 interface GeneratorOptions {
@@ -493,11 +524,14 @@ superfície de chaveamento, como uma tecla física de verdade.
 ### ✅ `input/pointer.ts`
 
 Mesma interface `KeySource`, via `pointerdown`/`pointerup`/`pointercancel`,
-para mobile (RF-4.6). Só oferece a tecla `'straight'` — duas pás independentes
-por toque é problema de design de alvo de toque, deixado para quando o keyer
-iâmbico chegar (fase 5). `pointercancel` (o navegador assumindo o gesto, a
-caneta levantando) também libera a tecla, pelo mesmo motivo do `blur` no
-teclado.
+para mobile (RF-4.6). Uma instância só reporta `'straight'` — duas pás
+independentes por toque (fase 5) não pediram um segundo nome de tecla aqui,
+só uma segunda *instância*: `KeyInput.svelte` desenha duas zonas de toque no
+modo iâmbico e liga um `createPointerSource()` a cada uma, traduzindo o
+`'straight'` de cada instância para `paddleDown('dit', …)`/`paddleDown('dah', …)`
+ele mesmo — este módulo continua agnóstico de modo. `pointercancel` (o
+navegador assumindo o gesto, a caneta levantando) também libera a tecla, pelo
+mesmo motivo do `blur` no teclado.
 
 ```ts
 createPointerSource(): KeySource;
@@ -593,11 +627,11 @@ da home.
 |---|---|---|
 | `/` | RF-1.x ✅ | ✅ |
 | `/learn` | RF-2.x ✅ | ✅ |
-| `/copy` | RF-3.1 (parcial: aleatório letras/números, sem palavras/callsigns/QSO) · 3.2 (só por blocos) · 3.3, 3.4, 3.5 ✅ | 🚧 |
-| `/send` | RF-4.1, 4.3, 4.4, 4.5, 4.6, 4.7 ✅ · 4.2 (só straight key, iâmbico pendente) | 🚧 |
+| `/copy` | RF-3.1 a 3.5 ✅ | ✅ |
+| `/send` | RF-4.1 a 4.7 ✅ | ✅ |
 | `/timing` | RF-5.x | ✅ |
-| `/reference` | RF-6.1, 6.2, 6.4, 6.5 ✅ · 6.3 (códigos Q) pendente | 🚧 |
-| `/settings` | RF-7.1, 7.2, 7.6 ✅ · 7.3–7.5 pendentes | 🚧 |
+| `/reference` | RF-6.1 a 6.5 ✅ | ✅ |
+| `/settings` | RF-7.1 a 7.4, 7.6 ✅ · 7.5 (duração padrão de sessão) pendente | 🚧 |
 | `/stats` | RF-8.x ✅ | ✅ |
 
 ---
