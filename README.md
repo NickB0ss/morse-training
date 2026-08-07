@@ -36,6 +36,27 @@ npm run check        # verificação de tipos
 npm run build        # build estático em build/
 ```
 
+## Deploy (Vercel)
+
+Build 100% estático (`adapter-static`, toda rota pré-renderizada) — não precisa
+de nenhuma função serverless. `vercel.json` na raiz já diz ao Vercel para
+tratar o projeto como site estático:
+
+```json
+{
+	"buildCommand": "npm run build",
+	"outputDirectory": "build",
+	"framework": null,
+	"cleanUrls": true
+}
+```
+
+`cleanUrls` é o que faz `/copy` resolver para `build/copy.html` — o adapter
+gera arquivos `.html` "soltos" por rota (não `/copy/index.html`), e sem essa
+opção o Vercel serviria 404 em qualquer link da navegação. Basta importar o
+repositório em vercel.com; a configuração acima já é suficiente, sem passos
+manuais.
+
 ## Stack
 
 SvelteKit 2 · Svelte 5 (runes) · TypeScript · Vite · Tailwind 4 · Vitest ·
